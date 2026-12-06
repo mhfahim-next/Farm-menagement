@@ -11,6 +11,7 @@ import { usePrefs } from "@/lib/prefs";
 import { useSession } from "@/lib/session";
 import { supabase } from "@/lib/supabase";
 import { useToast } from "@/lib/toast";
+import { inputRadius } from "@/lib/theme";
 
 /** Another farm under the same account (the plan decides how many). */
 export default function NewFarm() {
@@ -64,8 +65,8 @@ export default function NewFarm() {
         </>
       }
     >
-      <TextInput mode="outlined" label={t("onb.farmName")} value={name} onChangeText={setName} testID="new-farm-name" />
-      <TextInput mode="outlined" label={t("onb.location")} value={location} onChangeText={setLocation} />
+      <TextInput outlineStyle={inputRadius} mode="outlined" label={t("onb.farmName")} value={name} onChangeText={setName} testID="new-farm-name" />
+      <TextInput outlineStyle={inputRadius} mode="outlined" label={t("onb.location")} value={location} onChangeText={setLocation} />
       <Label>{t("onb.kinds")}</Label>
       <FarmKinds value={kinds} onChange={setKinds} />
       <Label>{t("onb.currency")}</Label>

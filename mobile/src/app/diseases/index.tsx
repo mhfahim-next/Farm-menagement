@@ -26,7 +26,7 @@ export default function DiseasesScreen() {
           <Text variant="bodyMedium" style={{ color: theme.colors.onSurfaceVariant }}>
             {t("dis.intro")}
           </Text>
-          <Card mode="outlined" style={styles.card}>
+          <Card mode="contained" style={[styles.card, { backgroundColor: theme.colors.elevation.level1 }]}>
             <Card.Title title={t("dis.checkerTitle")} subtitle={t("dis.checkerBody")} titleVariant="titleMedium" />
             <Card.Content style={{ gap: 10 }}>
               <SegmentedButtons

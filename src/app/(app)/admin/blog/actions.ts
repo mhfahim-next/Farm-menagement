@@ -2,7 +2,8 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { requireSuperAdmin } from "@/lib/auth";
+import { getProfile, requireSuperAdmin, requireUser } from "@/lib/auth";
+import { createClient } from "@/lib/supabase/server";
 import { BLOG_BUCKET, imageBaseName, imageUrl, slugify, type BlogImage } from "@/lib/blog";
 import { str } from "@/lib/form";
 import { getI18n } from "@/lib/i18n/server";
@@ -133,6 +134,35 @@ export async function deleteBlogPost(_: ActionState, formData: FormData): Promis
   return { success: t("admin.blog.deleted") };
 }
 
+/** Publishes a doctor's article that is waiting for review. */
+export async function approveBlogPost(_: ActionState, formData: FormData): Promise<ActionState> {
+  const { supabase } = await requireSuperAdmin();
+  const { t } = await getI18n();
+  const id = str(formData, "id");
+  if (!id || !UUID.test(id)) return { error: t("common.errorGeneric") };
+  const { error } = await supabase.rpc("admin_review_blog_post", { p_id: id, p_approve: true, p_note: null });
+  if (error) return { error: error.message };
+  revalidateSite("/blog", "layout");
+  revalidatePath("/admin/blog", "layout");
+  revalidatePath("/doctor/blog", "layout");
+  return { success: t("admin.blog.approved") };
+}
+
+/** Sends a doctor's article back with what to change. */
+export async function sendBackBlogPost(_: ActionState, formData: FormData): Promise<ActionState> {
+  const { supabase } = await requireSuperAdmin();
+  const { t } = await getI18n();
+  const id = str(formData, "id");
+  const note = str(formData, "note");
+  if (!id || !UUID.test(id)) return { error: t("common.errorGeneric") };
+  if (!note) return { error: t("admin.blog.noteNeeded") };
+  const { error } = await supabase.rpc("admin_review_blog_post", { p_id: id, p_approve: false, p_note: note });
+  if (error) return { error: error.message };
+  revalidatePath("/admin/blog", "layout");
+  revalidatePath("/doctor/blog", "layout");
+  return { success: t("admin.blog.sentBack") };
+}
+
 // ---------------------------------------------------------------------
 // Image library
 // ---------------------------------------------------------------------
@@ -148,8 +178,16 @@ async function freePath(supabase: Awaited<ReturnType<typeof requireSuperAdmin>>[
 
 /** Step 1 of an upload: pick an unused, SEO-friendly file name. The browser then uploads to it. */
 export async function reserveBlogImagePath(name: string): Promise<{ path: string }> {
-  const { supabase } = await requireSuperAdmin();
+  const { supabase } = await requireImageWriter();
   return { path: await freePath(supabase, name, "webp") };
+}
+
+/** Super admins, and verified doctors writing their own articles, may add photos. */
+async function requireImageWriter() {
+  const [, profile] = await Promise.all([requireUser(), getProfile()]);
+  const admin = !!profile?.is_super_admin;
+  if (!admin && !(profile?.account_type === "doctor" && profile.doctor_verified)) throw new Error("Not allowed");
+  return { supabase: await createClient(), admin };
 }
 
 /** Step 2: record the uploaded file with its alt text. */
@@ -163,9 +201,8 @@ export async function registerBlogImage(input: {
   height: number;
   size_bytes: number;
 }): Promise<{ error?: string; image?: BlogImage }> {
-  const { supabase } = await requireSuperAdmin();
-  const { data: id, error } = await supabase.rpc("admin_save_blog_image", {
-    p_id: null,
+  const { supabase, admin } = await requireImageWriter();
+  const fields = {
     p_path: input.path,
     p_alt_en: input.alt_en,
     p_alt_bn: input.alt_bn,
@@ -174,9 +211,13 @@ export async function registerBlogImage(input: {
     p_width: Math.round(input.width) || null,
     p_height: Math.round(input.height) || null,
     p_size_bytes: Math.round(input.size_bytes) || null,
-  });
+  };
+  const { data: id, error } = admin
+    ? await supabase.rpc("admin_save_blog_image", { p_id: null, ...fields })
+    : await supabase.rpc("doctor_add_blog_image", fields);
   if (error) {
-    await supabase.storage.from(BLOG_BUCKET).remove([input.path]);
+    // Only admins may delete from the library; a doctor's stray file is harmless.
+    if (admin) await supabase.storage.from(BLOG_BUCKET).remove([input.path]);
     return { error: error.message };
   }
   const { data } = await supabase.from("blog_images").select("*").eq("id", id as string).single();

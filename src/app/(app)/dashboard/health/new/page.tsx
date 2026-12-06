@@ -8,16 +8,19 @@ import { today } from "@/lib/format";
 import { getI18n } from "@/lib/i18n/server";
 import { recordHealth } from "../actions";
 import { keepsAnimals } from "@/lib/modules";
+import type { HealthRecordType } from "@/lib/types";
 
 export async function generateMetadata(): Promise<Metadata> {
   const { t } = await getI18n();
   return { title: t("health.recordTitle") };
 }
 
-export default async function NewHealthPage() {
+export default async function NewHealthPage({ searchParams }: PageProps<"/dashboard/health/new">) {
   const { supabase, farm } = await requireWriter();
   if (!keepsAnimals(farm)) notFound();
-  const { t, rows } = await getI18n();
+  const { t, o, rows, options } = await getI18n();
+  const { type } = await searchParams;
+  const kind = options("health_type").find((x) => x.value === type)?.value as HealthRecordType | undefined;
   const { data } = await supabase
     .from("cattle")
     .select("id, tag_number, name, category")
@@ -31,9 +34,9 @@ export default async function NewHealthPage() {
   return (
     <>
       <PageHeader
-        title={t("health.recordTitle")}
+        title={kind ? t("health.addType", { type: o("health_type", kind) }) : t("health.recordTitle")}
         description={t("health.recordDesc")}
-        action={<ButtonLink href="/dashboard/health" variant="secondary">{t("common.back")}</ButtonLink>}
+        action={<ButtonLink href={kind ? `/dashboard/health?type=${kind}` : "/dashboard/health"} variant="secondary">{t("common.back")}</ButtonLink>}
       />
       <Card className="max-w-2xl">
         {active.length === 0 ? (
@@ -43,7 +46,8 @@ export default async function NewHealthPage() {
             action={recordHealth}
             today={today()}
             currency={farm.currency}
-            successHref="/dashboard/health"
+            successHref={kind ? `/dashboard/health?type=${kind}` : "/dashboard/health"}
+            defaultType={kind}
             animals={active.map((c) => ({
               id: c.id,
               label: `${c.tag_number}${c.name ? ` · ${c.name}` : ""}`,

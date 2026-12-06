@@ -42,6 +42,7 @@ export const common = {
   "nav.milk": "Milk",
   "nav.health": "Health",
   "nav.breeding": "Breeding",
+  "nav.pregnancy": "Pregnancy",
   "nav.flocks": "Layer flocks",
   "nav.finance": "Finance",
   "nav.reports": "Reports",

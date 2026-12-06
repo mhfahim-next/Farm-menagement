@@ -1,8 +1,9 @@
 import { router, useFocusEffect, useLocalSearchParams } from "expo-router";
-import { useCallback } from "react";
+import { useCallback, useState } from "react";
 import * as WebBrowser from "expo-web-browser";
 import { Image, ScrollView, StyleSheet, View } from "react-native";
-import { Appbar, Button, Card, Divider, List, Text, useTheme } from "react-native-paper";
+import { Appbar, Button, Card, Divider, List, SegmentedButtons, Text, useTheme } from "react-native-paper";
+import { ChoiceChips } from "@/components/fields";
 import { FormError } from "@/components/form-error";
 import { OfflineNote } from "@/components/offline-note";
 import { useCached } from "@/lib/cache";
@@ -18,8 +19,12 @@ import { photoUrl } from "@/lib/photos";
 import { usePrefs } from "@/lib/prefs";
 import { useOutbox, useRemove } from "@/lib/outbox";
 import type { DeleteTable } from "@/lib/outbox-core";
+import { RADIUS } from "@/lib/theme";
+import { usePull } from "@/components/pull";
 
 /** One animal: its details, milk, and latest health and breeding records. */
+const HEALTH_ICON: Record<string, string> = { vaccination: "needle", deworming: "pill", treatment: "medical-bag", parasite_control: "spray", checkup: "stethoscope" };
+
 export default function AnimalPage() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { t, date, locale } = usePrefs();
@@ -27,6 +32,10 @@ export default function AnimalPage() {
   const options = useOptions();
   const today = farmToday();
   const { data, offline, error, loading, reload } = useCached(id ? `animal.${id}` : null, () => fetchAnimalDetail(id, minusDays(today, 29)));
+  const pull = usePull(reload);
+  const [healthKind, setHealthKind] = useState("");
+  const [tab, setTab] = useState<"overview" | "health" | "breeding">("overview");
+  const healthKinds = [...new Set((data?.health ?? []).map((h) => h.record_type))];
   const role = useSession().current?.role;
   const staff = isStaff(role);
   // Doctors add vaccines and breeding too; theirs go to the owner for approval.
@@ -64,6 +73,7 @@ export default function AnimalPage() {
   );
   const a = data?.animal;
 
+  const showBreeding = Boolean(a && ((a.species ?? "cattle") !== "cattle" || ["cow", "heifer", "doe", "ewe"].includes(a.category) || data?.breeding.length));
   const back = () => (router.canGoBack() ? router.back() : router.replace("/animals"));
   const label = (list: string, v: string | null | undefined) => optionLabel(options, list, v, locale);
 
@@ -105,7 +115,7 @@ export default function AnimalPage() {
         <Appbar.Content title={a ? `#${a.tag_number}${a.name ? ` · ${a.name}` : ""}` : ""} />
         {a && staff ? <Appbar.Action icon="pencil-outline" onPress={() => router.push({ pathname: "/record/animal", params: { id: a.id } })} accessibilityLabel={t("animal.editTitle")} testID="animal-edit" /> : null}
       </Appbar.Header>
-      <ScrollView contentContainerStyle={styles.content}>
+      <ScrollView refreshControl={pull} contentContainerStyle={styles.content}>
         <View style={styles.inner}>
           {offline && <OfflineNote />}
           {loading && <Text>{t("common.loading")}</Text>}
@@ -116,22 +126,34 @@ export default function AnimalPage() {
               {a.photo_path ? <Image source={{ uri: photoUrl("animal-photos", a.photo_path)! }} style={styles.photo} resizeMode="cover" testID="animal-photo" /> : null}
               {(staff || vet) && a.status === "active" && (
                 <View style={styles.actions}>
-                  <Button mode="contained-tonal" icon="needle" compact onPress={() => router.push({ pathname: "/record/health", params: { animal: a.id } })} testID="act-health">
+                  <Button mode="contained-tonal" icon="needle" onPress={() => router.push({ pathname: "/record/health", params: { animal: a.id } })} testID="act-health">
                     {t("rec.healthTitle")}
                   </Button>
                   {["cow", "heifer", "doe", "doeling", "ewe", "ewe_lamb"].includes(a.category) && (
-                    <Button mode="contained-tonal" icon="heart-pulse" compact onPress={() => router.push({ pathname: "/record/breeding", params: { animal: a.id } })} testID="act-breeding">
+                    <Button mode="contained-tonal" icon="heart-pulse" onPress={() => router.push({ pathname: "/record/breeding", params: { animal: a.id } })} testID="act-breeding">
                       {t("rec.breedingTitle")}
                     </Button>
                   )}
                   {staff && (
-                    <Button mode="contained-tonal" icon="cart-outline" compact onPress={() => router.push({ pathname: "/record/sale", params: { animal: a.id } })} testID="act-sell">
+                    <Button mode="contained-tonal" icon="cart-outline" onPress={() => router.push({ pathname: "/record/sale", params: { animal: a.id } })} testID="act-sell">
                       {t("animal.sell")}
                     </Button>
                   )}
                 </View>
               )}
 
+              <SegmentedButtons
+                value={tab}
+                onValueChange={(v) => setTab(v as typeof tab)}
+                buttons={[
+                  { value: "overview", label: t("animal.tab.overview"), icon: "information-outline", testID: "tab-overview" },
+                  { value: "health", label: t("animal.health"), icon: "needle", testID: "tab-health" },
+                  ...(showBreeding ? [{ value: "breeding", label: t("animal.breeding"), icon: "heart-pulse", testID: "tab-breeding" }] : []),
+                ]}
+              />
+
+              {tab === "overview" && (
+                <>
               <Card mode="contained" style={[styles.card, { backgroundColor: theme.colors.elevation.level1 }]}>
                 <Card.Content>
                   {facts
@@ -153,7 +175,7 @@ export default function AnimalPage() {
               </Card>
 
               {(a.species ?? "cattle") === "cattle" && (milk30 > 0 || ["cow", "heifer"].includes(a.category)) && (
-                <Card mode="outlined" style={styles.card}>
+                <Card mode="contained" style={[styles.card, { backgroundColor: theme.colors.elevation.level1 }]}>
                   <Card.Title title={t("animal.milk")} titleVariant="titleMedium" />
                   <Card.Content>
                     {milk30 > 0 ? (
@@ -174,7 +196,7 @@ export default function AnimalPage() {
                 </Card>
               )}
 
-              <Card mode="outlined" style={styles.card} testID="weights-card">
+              <Card mode="contained" style={[styles.card, { backgroundColor: theme.colors.elevation.level1 }]} testID="weights-card">
                 <Card.Title
                   title={t("weight.title")}
                   titleVariant="titleMedium"
@@ -246,20 +268,37 @@ export default function AnimalPage() {
                 </Button>
               ) : null}
 
-              <Card mode="outlined" style={styles.card}>
+              <Button mode="contained-tonal" icon="open-in-new" onPress={() => WebBrowser.openBrowserAsync(siteLink(`/dashboard/cattle/${a.id}`))} style={styles.card}>
+                {t("animal.openWeb")}
+              </Button>
+                </>
+              )}
+
+              {tab === "health" && (
+              <Card mode="contained" style={[styles.card, { backgroundColor: theme.colors.elevation.level1 }]}>
                 <Card.Title title={t("animal.health")} titleVariant="titleMedium" />
+                {healthKinds.length > 1 && (
+                  <Card.Content>
+                    <ChoiceChips
+                      options={[{ value: "", label: t("animal.allHealth") }, ...healthKinds.map((k) => ({ value: k, label: label("health_type", k) }))]}
+                      value={healthKind}
+                      onChange={setHealthKind}
+                      testID="health-kind"
+                    />
+                  </Card.Content>
+                )}
                 {data.health.length === 0 ? (
                   <Card.Content>
                     <Text style={{ color: theme.colors.onSurfaceVariant }}>{t("animal.noHealth")}</Text>
                   </Card.Content>
                 ) : (
-                  data.health.map((h) => (
+                  data.health.filter((h) => !healthKind || h.record_type === healthKind).map((h) => (
                     <List.Item
                       key={h.id}
                       title={[label("health_type", h.record_type), h.product].filter(Boolean).join(" · ")}
                       description={[date(h.record_date), h.next_due_date ? t("animal.nextDue", { date: date(h.next_due_date) }) : "", h.description ?? ""].filter(Boolean).join(" · ")}
                       descriptionNumberOfLines={2}
-                      left={(p) => <List.Icon {...p} icon="needle" />}
+                      left={(p) => <List.Icon {...p} icon={HEALTH_ICON[h.record_type] ?? "needle"} />}
                       right={() => (
                         <RecordMenu
                           onEdit={staff ? () => router.push({ pathname: "/record/health", params: { id: h.id, animal: a.id } }) : undefined}
@@ -272,8 +311,10 @@ export default function AnimalPage() {
                 )}
               </Card>
 
-              {(a.species ?? "cattle") !== "cattle" || ["cow", "heifer", "doe", "ewe"].includes(a.category) || data.breeding.length ? (
-                <Card mode="outlined" style={styles.card}>
+              )}
+
+              {tab === "breeding" && showBreeding && (
+                <Card mode="contained" style={[styles.card, { backgroundColor: theme.colors.elevation.level1 }]}>
                   <Card.Title title={t("animal.breeding")} titleVariant="titleMedium" />
                   {data.breeding.length === 0 ? (
                     <Card.Content>
@@ -299,11 +340,7 @@ export default function AnimalPage() {
                     ))
                   )}
                 </Card>
-              ) : null}
-
-              <Button mode="contained-tonal" icon="open-in-new" onPress={() => WebBrowser.openBrowserAsync(siteLink(`/dashboard/cattle/${a.id}`))} style={styles.card}>
-                {t("animal.openWeb")}
-              </Button>
+              )}
             </>
           )}
         </View>
@@ -316,8 +353,8 @@ const styles = StyleSheet.create({
   flex: { flex: 1 },
   content: { padding: 16, paddingBottom: 40 },
   inner: { width: "100%", maxWidth: 720, alignSelf: "center", gap: 12 },
-  card: { borderRadius: 20 },
-  photo: { width: "100%", aspectRatio: 4 / 3, borderRadius: 20 },
+  card: { borderRadius: RADIUS.lg },
+  photo: { width: "100%", aspectRatio: 4 / 3, borderRadius: RADIUS.lg },
   fact: { flexDirection: "row", justifyContent: "space-between", gap: 16, paddingVertical: 10 },
   factValue: { flexShrink: 1, textAlign: "right", fontWeight: "500" },
   milk: { flexDirection: "row", gap: 12 },

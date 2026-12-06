@@ -1,5 +1,6 @@
-import { NextResponse, type NextRequest } from "next/server";
+import type { NextRequest } from "next/server";
 import { confirmSslcommerz, markOnlineFailed } from "@/lib/payment-providers";
+import { redirectTo } from "@/lib/redirect";
 
 /**
  * SSLCommerz posts the payer's browser back here (success, fail or cancel).
@@ -14,7 +15,7 @@ async function handle(request: NextRequest) {
     valId = (form?.get("val_id") as string | null) ?? valId;
   }
   // 303 turns the provider's POST into a normal page visit (with the user's cookies).
-  const back = (result: string) => NextResponse.redirect(new URL(`/dashboard/plan?pay=${result}`, request.url), 303);
+  const back = (result: string) => redirectTo(`/dashboard/plan?pay=${result}`, 303);
 
   const r = sp.get("r");
   if (r !== "success") {

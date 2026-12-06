@@ -10,6 +10,7 @@ import { authErrorKey, errorDetail, isEmail } from "@/lib/auth";
 import { sitePage } from "@/lib/env";
 import { usePrefs } from "@/lib/prefs";
 import { supabase } from "@/lib/supabase";
+import { inputRadius } from "@/lib/theme";
 
 export default function Signup() {
   const { t, locale } = usePrefs();
@@ -61,8 +62,8 @@ export default function Signup() {
         {t("auth.signupSub")}
       </Text>
       <View style={styles.form}>
-        <TextInput mode="outlined" label={t("auth.fullName")} value={name} onChangeText={setName} autoComplete="name" textContentType="name" left={<TextInput.Icon icon="account-outline" />} testID="full-name" />
-        <TextInput
+        <TextInput outlineStyle={inputRadius} mode="outlined" label={t("auth.fullName")} value={name} onChangeText={setName} autoComplete="name" textContentType="name" left={<TextInput.Icon icon="account-outline" />} testID="full-name" />
+        <TextInput outlineStyle={inputRadius}
           mode="outlined"
           label={t("auth.email")}
           value={email}
@@ -74,7 +75,7 @@ export default function Signup() {
           left={<TextInput.Icon icon="email-outline" />}
           testID="email"
         />
-        <TextInput
+        <TextInput outlineStyle={inputRadius}
           mode="outlined"
           label={t("auth.password")}
           value={password}

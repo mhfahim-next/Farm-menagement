@@ -7,6 +7,7 @@ import { isStaff, useStock } from "@/lib/data";
 import { usePrefs } from "@/lib/prefs";
 import { daysLeft } from "@/lib/records";
 import { useSession } from "@/lib/session";
+import { usePull } from "@/components/pull";
 
 /** Feed, medicine and other stock: what is left, how long it lasts, what is running low. */
 export default function Stock() {
@@ -14,6 +15,7 @@ export default function Stock() {
   const theme = useTheme();
   const { current } = useSession();
   const { data, offline, reload } = useStock(current?.farm.id);
+  const pull = usePull(reload);
   const [showArchived, setShowArchived] = useState(false);
   useFocusEffect(
     useCallback(() => {
@@ -30,7 +32,7 @@ export default function Stock() {
         <Appbar.BackAction onPress={back} accessibilityLabel={t("animal.back")} />
         <Appbar.Content title={t("stock.title")} />
       </Appbar.Header>
-      <ScrollView contentContainerStyle={styles.content}>
+      <ScrollView refreshControl={pull} contentContainerStyle={styles.content}>
         <View style={styles.inner}>
           {offline && <OfflineNote />}
           {low.length > 0 && (

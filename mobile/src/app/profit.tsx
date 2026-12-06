@@ -13,6 +13,7 @@ import { farmToday } from "@/lib/dates";
 import { usePrefs } from "@/lib/prefs";
 import { monthRange, profitBy } from "@/lib/records";
 import { useSession } from "@/lib/session";
+import { usePull } from "@/components/pull";
 
 /** This month's (or last month's) money in, costs and profit, for each part of the farm. */
 export default function Profit() {
@@ -27,6 +28,7 @@ export default function Profit() {
   const entered = useCached(farm ? `txns.${farm.id}.${range.from}` : null, () => fetchTransactions(farm!.id, range.from, range.to));
   const { reload: reloadLedger } = ledger;
   const { reload: reloadEntered } = entered;
+  const pull = usePull(() => Promise.all([reloadLedger(), reloadEntered()]));
   const reload = useCallback(() => {
     reloadLedger();
     reloadEntered();
@@ -49,7 +51,7 @@ export default function Profit() {
         <Appbar.BackAction onPress={back} accessibilityLabel={t("animal.back")} />
         <Appbar.Content title={t("profit.title")} />
       </Appbar.Header>
-      <ScrollView contentContainerStyle={styles.content}>
+      <ScrollView refreshControl={pull} contentContainerStyle={styles.content}>
         <View style={styles.inner}>
           <SegmentedButtons
             value={which}
@@ -76,7 +78,7 @@ export default function Profit() {
             </Card.Content>
           </Card>
           {p.sections.length > 0 && (
-            <Card mode="outlined" style={styles.card}>
+            <Card mode="contained" style={[styles.card, { backgroundColor: theme.colors.elevation.level1 }]}>
               {p.sections.map((s, i) => (
                 <View key={s.module}>
                   {i > 0 && <Divider />}
@@ -97,7 +99,7 @@ export default function Profit() {
           )}
           {ledger.data && p.sections.length === 0 && <Text style={{ textAlign: "center", color: theme.colors.onSurfaceVariant }}>{t("profit.empty")}</Text>}
           {(entered.data ?? []).length > 0 && (
-            <Card mode="outlined" style={styles.card}>
+            <Card mode="contained" style={[styles.card, { backgroundColor: theme.colors.elevation.level1 }]}>
               <Card.Title title={t("profit.entered")} titleVariant="titleMedium" />
               {(entered.data ?? []).map((x) => (
                 <List.Item

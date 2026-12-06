@@ -11,6 +11,7 @@ import { FARM_KINDS, KIND_ICON, type FarmKind } from "@/lib/farm";
 import { usePrefs } from "@/lib/prefs";
 import { useSession } from "@/lib/session";
 import { supabase } from "@/lib/supabase";
+import { inputRadius } from "@/lib/theme";
 
 /** Step 1 for a new account: name the farm and say what it keeps. */
 export default function FarmSetup() {
@@ -80,8 +81,8 @@ export default function FarmSetup() {
         <InviteCards />
       </View>
       <View style={styles.form}>
-        <TextInput mode="outlined" label={t("onb.farmName")} value={name} onChangeText={setName} left={<TextInput.Icon icon="barn" />} testID="farm-name" />
-        <TextInput mode="outlined" label={t("onb.location")} value={location} onChangeText={setLocation} left={<TextInput.Icon icon="map-marker-outline" />} />
+        <TextInput outlineStyle={inputRadius} mode="outlined" label={t("onb.farmName")} value={name} onChangeText={setName} left={<TextInput.Icon icon="barn" />} testID="farm-name" />
+        <TextInput outlineStyle={inputRadius} mode="outlined" label={t("onb.location")} value={location} onChangeText={setLocation} left={<TextInput.Icon icon="map-marker-outline" />} />
 
         <Text variant="titleMedium" style={styles.label}>
           {t("onb.kinds")}

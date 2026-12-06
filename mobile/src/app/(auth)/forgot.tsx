@@ -8,6 +8,7 @@ import { authErrorKey, isEmail } from "@/lib/auth";
 import { siteLink } from "@/lib/env";
 import { usePrefs } from "@/lib/prefs";
 import { supabase } from "@/lib/supabase";
+import { inputRadius } from "@/lib/theme";
 
 /** Sends the reset email; its link opens the website, where the new password is set. */
 export default function Forgot() {
@@ -51,7 +52,7 @@ export default function Forgot() {
           </View>
         ) : (
           <>
-            <TextInput
+            <TextInput outlineStyle={inputRadius}
               mode="outlined"
               label={t("auth.email")}
               value={email}

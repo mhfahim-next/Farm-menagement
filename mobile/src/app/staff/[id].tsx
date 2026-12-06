@@ -12,6 +12,7 @@ import { useSession } from "@/lib/session";
 import { payroll, workDaysSoFar } from "@/lib/staff";
 import { useRemove } from "@/lib/outbox";
 import { useToast } from "@/lib/toast";
+import { usePull } from "@/components/pull";
 
 /** One worker: a month's attendance and salary, and the payments made. */
 export default function StaffMemberPage() {
@@ -26,6 +27,7 @@ export default function StaffMemberPage() {
   const today = farmToday();
   const [month, setMonth] = useState(today.slice(0, 7));
   const { data, reload } = useStaffMonth(current?.farm.id, month);
+  const pull = usePull(reload);
   useFocusEffect(
     useCallback(() => {
       reload();
@@ -52,7 +54,7 @@ export default function StaffMemberPage() {
         <Appbar.Content title={s?.name ?? ""} />
         {s ? <Appbar.Action icon="pencil-outline" onPress={() => router.push({ pathname: "/record/staff", params: { id } })} accessibilityLabel={t("rec.edit")} testID="staff-edit" /> : null}
       </Appbar.Header>
-      <ScrollView contentContainerStyle={styles.content}>
+      <ScrollView refreshControl={pull} contentContainerStyle={styles.content}>
         <View style={styles.inner}>
           {s && p && (
             <>
@@ -68,7 +70,7 @@ export default function StaffMemberPage() {
                 </Text>
                 <IconButton icon="chevron-right" disabled={month >= today.slice(0, 7)} onPress={() => setMonth(shiftMonth(month, 1))} accessibilityLabel={t("staff.nextMonth")} testID="month-next" />
               </View>
-              <Card mode="outlined" style={styles.card}>
+              <Card mode="contained" style={[styles.card, { backgroundColor: theme.colors.elevation.level1 }]}>
                 <Card.Content style={{ gap: 6 }}>
                   {line(t("staff.salary"), money(Number(s.monthly_salary), currency))}
                   {line(t("staff.days"), t("staff.daysLine", { present: n(p.present), absent: n(p.absent), half: n(p.halfDays), leave: n(p.leave) }))}
@@ -82,7 +84,7 @@ export default function StaffMemberPage() {
               <Button mode="contained" icon="cash-plus" onPress={() => router.push({ pathname: "/record/staff-pay", params: { staff: id, month, amount: p.balance > 0 ? String(p.balance) : "" } })} testID="staff-pay">
                 {t("staff.pay")}
               </Button>
-              <Card mode="outlined" style={styles.card}>
+              <Card mode="contained" style={[styles.card, { backgroundColor: theme.colors.elevation.level1 }]}>
                 <Card.Title title={t("staff.payments")} titleVariant="titleMedium" />
                 {pays.length === 0 ? (
                   <Card.Content>
@@ -109,7 +111,7 @@ export default function StaffMemberPage() {
                 )}
               </Card>
               {marks.length > 0 && (
-                <Card mode="outlined" style={styles.card}>
+                <Card mode="contained" style={[styles.card, { backgroundColor: theme.colors.elevation.level1 }]}>
                   <Card.Title title={t("staff.marks")} titleVariant="titleMedium" />
                   {marks.map((m) => (
                     <List.Item key={m.att_date} title={optionLabel(options ?? null, "attendance_status", m.status, locale)} description={[date(m.att_date), m.note ?? ""].filter(Boolean).join(" · ")} />

@@ -13,6 +13,7 @@ import { usePrefs } from "@/lib/prefs";
 import { PRODUCTS, saleEntry, UNITS, uuid, type Product } from "@/lib/records";
 import { useSession } from "@/lib/session";
 import { useToast } from "@/lib/toast";
+import { inputRadius } from "@/lib/theme";
 
 const CASH = "cash";
 
@@ -179,7 +180,7 @@ export default function SaleRecord() {
 
       {buyerId !== CASH && <NumberField label={t("sale.paidNow")} value={paid} onChange={setPaid} icon="cash-check" testID="sale-paid" />}
       <DateField value={date} onChange={setDate} />
-      <TextInput mode="outlined" label={t("rec.notes")} value={notes} onChangeText={setNotes} />
+      <TextInput outlineStyle={inputRadius} mode="outlined" label={t("rec.notes")} value={notes} onChangeText={setNotes} />
     </FormScreen>
   );
 }

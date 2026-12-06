@@ -3,7 +3,7 @@ import { NextResponse } from "next/server";
 import { createI18n, isLocale } from "@/lib/i18n/core";
 import { messagesFor } from "@/lib/i18n/server";
 import { getCachedOptionRows } from "@/lib/public-data";
-import { reminderText } from "@/lib/reminders";
+import { reminderGroup, reminderText } from "@/lib/reminders";
 import { loadMyReminders } from "@/lib/reminders-data";
 import { SUPABASE_KEY, SUPABASE_URL } from "@/lib/supabase/env";
 import type { Role } from "@/lib/types";
@@ -57,7 +57,10 @@ export async function GET(request: Request) {
   ]);
   const i18n = createI18n(locale, messagesFor(locale), optionRows);
   return json({
-    open: open.map((r) => ({ key: r.key, kind: r.kind, tone: r.tone, days: r.days, href: r.href, ...reminderText(r, i18n) })),
+    open: open.map((r) => {
+      const group = reminderGroup(r.kind);
+      return { key: r.key, kind: r.kind, group, groupTitle: i18n.t(`rem.section.${group}`), tone: r.tone, days: r.days, href: r.href, ...reminderText(r, i18n) };
+    }),
     done: done.length,
   });
 }

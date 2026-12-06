@@ -9,7 +9,7 @@ import { farmToday } from "@/lib/dates";
 import { useDescribe } from "@/lib/describe";
 import { parseNumber } from "@/lib/entries";
 import { optionLabel, optionsOf } from "@/lib/options";
-import { readView } from "@/lib/cache";
+import { cacheKeys, readCache, readView } from "@/lib/cache";
 import type { AnimalDetail } from "@/lib/data";
 import { isOnline } from "@/lib/net";
 import { useOutbox } from "@/lib/outbox";
@@ -17,17 +17,19 @@ import { diff } from "@/lib/outbox-core";
 import { pendingEntries } from "@/lib/outbox-store";
 import { usePrefs } from "@/lib/prefs";
 import { addDays, healthEntry, healthFields, uuid } from "@/lib/records";
+import { recentProducts } from "@/lib/recent-products";
 import { submitForApproval } from "@/lib/site-api";
 import { useSession } from "@/lib/session";
 import { supabase } from "@/lib/supabase";
 import { useToast } from "@/lib/toast";
+import { inputRadius } from "@/lib/theme";
 
 /** Presets meant for goats & sheep (the rest are for cattle). */
 const SMALL_RUMINANT = ["ppr", "goat_pox", "et", "goat_deworm"];
 
 /** A vaccine, dewormer, spray or treatment for one animal or many at once. */
 export default function HealthRecord() {
-  const { animal, id } = useLocalSearchParams<{ animal?: string; id?: string }>();
+  const { animal, id, type: kind } = useLocalSearchParams<{ animal?: string; id?: string; type?: string }>();
   const { t, locale, date: fmt } = usePrefs();
   const { current } = useSession();
   const farm = current?.farm;
@@ -41,7 +43,7 @@ export default function HealthRecord() {
 
   const [ids, setIds] = useState<string[]>(animal ? [animal] : []);
   const [date, setDate] = useState(farmToday());
-  const [type, setType] = useState("vaccination");
+  const [type, setType] = useState(kind || "vaccination");
   const [product, setProduct] = useState("");
   const [interval, setInterval] = useState("");
   const [cost, setCost] = useState("");
@@ -85,8 +87,19 @@ export default function HealthRecord() {
     };
   }, [id, animal]);
 
+  // What this farm gave before (from the animal pages kept on the phone).
+  const history = useMemo(() => {
+    const mine = new Set((animals ?? []).map((a) => a.id));
+    return cacheKeys("animal.")
+      .filter((k) => mine.has(k.slice("animal.".length)))
+      .flatMap((k) => readCache<AnimalDetail>(k)?.health ?? []);
+  }, [animals]);
+  const recent = useMemo(() => recentProducts(history, type), [history, type]);
   const types = optionsOf(options, "health_type");
-  const presets = optionsOf(options, "health_preset").filter((p) => (SMALL_RUMINANT.includes(p.value) ? farm?.has_goat : farm?.has_dairy || farm?.has_fattening));
+  const presets = optionsOf(options, "health_preset")
+    .filter((p) => (SMALL_RUMINANT.includes(p.value) ? farm?.has_goat : farm?.has_dairy || farm?.has_fattening))
+    // Opened as "Dewormer", "Vaccine"…: quick picks of that kind only.
+    .filter((p) => !kind || !(p.meta as { record_type?: string } | null)?.record_type || (p.meta as { record_type?: string }).record_type === kind);
   const days = parseNumber(interval);
   const next = days && Number.isInteger(days) && days > 0 && /^\d{4}-\d{2}-\d{2}$/.test(date) ? addDays(date, days) : null;
 
@@ -169,7 +182,7 @@ export default function HealthRecord() {
 
   return (
     <FormScreen
-      title={id ? t("rec.editTitle") : t("rec.healthTitle")}
+      title={id ? t("rec.editTitle") : kind ? t("rec.addType", { type: optionLabel(options, "health_type", kind, locale) }) : t("rec.healthTitle")}
       testID="health-form"
       footer={
         <>
@@ -188,7 +201,13 @@ export default function HealthRecord() {
       )}
       <Label>{t("rec.what")}</Label>
       <ChoiceChips options={types.map((o) => ({ value: o.value, label: optionLabel(options, "health_type", o.value, locale) }))} value={type} onChange={setType} testID="htype" />
-      <TextInput mode="outlined" label={t("rec.product")} value={product} onChangeText={setProduct} testID="health-product" />
+      <TextInput outlineStyle={inputRadius} mode="outlined" label={t("rec.product")} value={product} onChangeText={setProduct} testID="health-product" />
+      {recent.length > 0 && (
+        <>
+          <Label>{t("rec.recentProducts")}</Label>
+          <ChoiceChips options={recent.map((p) => ({ value: p, label: p, icon: "history" }))} value={product} onChange={setProduct} testID="recent-product" />
+        </>
+      )}
       <NumberField label={t("rec.interval")} value={interval} onChange={setInterval} affix={t("rec.daysShort")} testID="health-interval" />
       <HelperText type="info" visible>
         {next ? t("rec.nextDue", { date: fmt(next) }) : t("rec.intervalHint")}
@@ -201,7 +220,7 @@ export default function HealthRecord() {
         </>
       )}
       <NumberField label={t("rec.cost")} value={cost} onChange={setCost} icon="cash" testID="health-cost" />
-      <TextInput mode="outlined" label={t("rec.notes")} value={notes} onChangeText={setNotes} multiline testID="health-notes" />
+      <TextInput outlineStyle={inputRadius} mode="outlined" label={t("rec.notes")} value={notes} onChangeText={setNotes} multiline testID="health-notes" />
     </FormScreen>
   );
 }

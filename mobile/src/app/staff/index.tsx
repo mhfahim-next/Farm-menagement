@@ -9,6 +9,7 @@ import { optionLabel } from "@/lib/options";
 import { usePrefs } from "@/lib/prefs";
 import { useSession } from "@/lib/session";
 import { payroll, workDaysSoFar } from "@/lib/staff";
+import { usePull } from "@/components/pull";
 
 /** Farm workers: today's attendance, this month's salary and what is still due. */
 export default function Staff() {
@@ -20,6 +21,7 @@ export default function Staff() {
   const month = today.slice(0, 7);
   const options = useOptions();
   const { data, offline, reload } = useStaffMonth(current?.farm.id, month);
+  const pull = usePull(reload);
   useFocusEffect(
     useCallback(() => {
       reload();
@@ -46,7 +48,7 @@ export default function Staff() {
         <Appbar.BackAction onPress={back} accessibilityLabel={t("animal.back")} />
         <Appbar.Content title={t("staff.title")} />
       </Appbar.Header>
-      <ScrollView contentContainerStyle={styles.content}>
+      <ScrollView refreshControl={pull} contentContainerStyle={styles.content}>
         <View style={styles.inner}>
           {offline && <OfflineNote />}
           <Card mode="contained" style={[styles.card, { backgroundColor: theme.colors.primaryContainer }]}>

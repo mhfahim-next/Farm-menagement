@@ -16,6 +16,7 @@ import { useSession } from "@/lib/session";
 import { shareCsv, sharePdf } from "@/lib/share";
 import { daysInMonth } from "@/lib/staff";
 import { useToast } from "@/lib/toast";
+import { usePull } from "@/components/pull";
 
 type Period = "12m" | "year" | "all";
 
@@ -47,6 +48,7 @@ export default function Reports() {
   );
   const aprofit = useCached(farm && showAnimals ? `aprofit.${farm.id}.${period}.${today}` : null, () => fetchAnimalProfit(farm!.id, range.from, range.to));
   const canExport = useCached(farm ? `export.${farm.plan}` : null, () => fetchCanExport(farm!.plan));
+  const pull = usePull(() => Promise.all([daily.reload(), monthly.reload(), aprofit.reload()]));
 
   const milk = dailySeries(daily.data?.milk ?? [], from30, today, (r) => r.record_date, (r) => r.quantity_liters);
   const eggs = dailySeries(daily.data?.eggs ?? [], from30, today, (r) => r.log_date, (r) => r.eggs_collected);
@@ -63,7 +65,7 @@ export default function Reports() {
   const sectionCard = (kind: "dairy" | "layer", r: SectionResult) => {
     const unit = kind === "dairy" ? t("rep.perLitre") : t("rep.perEgg");
     return (
-      <Card mode="outlined" style={styles.card} testID={`rep-${kind}`}>
+      <Card mode="contained" style={[styles.card, { backgroundColor: theme.colors.elevation.level1 }]} testID={`rep-${kind}`}>
         <Card.Title
           title={kind === "dairy" ? t("rep.dairyTitle") : t("rep.layerTitle")}
           subtitle={kind === "dairy" ? t("rep.litres", { n: n(r.produced, 1) }) : t("rep.eggs", { n: n(r.produced) })}
@@ -178,7 +180,7 @@ export default function Reports() {
           <Menu.Item leadingIcon="file-delimited-outline" title={t("rep.shareCsv")} onPress={() => share("csv")} testID="rep-share-csv" />
         </Menu>
       </Appbar.Header>
-      <ScrollView contentContainerStyle={styles.content}>
+      <ScrollView refreshControl={pull} contentContainerStyle={styles.content}>
         <View style={styles.inner}>
           {offline && <OfflineNote />}
           {canExport.data === false && (
@@ -188,7 +190,7 @@ export default function Reports() {
           )}
 
           {dairy && (
-            <Card mode="outlined" style={styles.card}>
+            <Card mode="contained" style={[styles.card, { backgroundColor: theme.colors.elevation.level1 }]}>
               <Card.Title title={t("rep.milk30")} subtitle={t("rep.totalAvg", { total: n(milkTotal, 1), avg: n(milkTotal / 30, 1) })} titleVariant="titleMedium" />
               <Card.Content>
                 <BarChart data={milk} label={t("rep.milk30")} startLabel={date(from30, true)} endLabel={date(today, true)} testID="chart-milk" />
@@ -196,7 +198,7 @@ export default function Reports() {
             </Card>
           )}
           {layer && (
-            <Card mode="outlined" style={styles.card}>
+            <Card mode="contained" style={[styles.card, { backgroundColor: theme.colors.elevation.level1 }]}>
               <Card.Title title={t("rep.eggs30")} subtitle={t("rep.totalAvg", { total: n(eggTotal), avg: n(eggTotal / 30) })} titleVariant="titleMedium" />
               <Card.Content>
                 <BarChart data={eggs} label={t("rep.eggs30")} startLabel={date(from30, true)} endLabel={date(today, true)} testID="chart-eggs" />
@@ -216,7 +218,7 @@ export default function Reports() {
               {res && dairy && sectionCard("dairy", res.dairy)}
               {res && layer && sectionCard("layer", res.layer)}
               {months.length > 1 && (
-                <Card mode="outlined" style={styles.card}>
+                <Card mode="contained" style={[styles.card, { backgroundColor: theme.colors.elevation.level1 }]}>
                   <Card.Title title={t("rep.trend")} titleVariant="titleMedium" />
                   {months.map((m) => (
                     <List.Item
@@ -237,7 +239,7 @@ export default function Reports() {
           )}
 
           {showAnimals && (
-            <Card mode="outlined" style={styles.card} testID="rep-animals">
+            <Card mode="contained" style={[styles.card, { backgroundColor: theme.colors.elevation.level1 }]} testID="rep-animals">
               <Card.Title title={t("rep.animalTitle")} subtitle={t("rep.animalHint")} subtitleNumberOfLines={3} titleVariant="titleMedium" />
               <Card.Content style={{ gap: 8 }}>
                 <View style={styles.chips}>

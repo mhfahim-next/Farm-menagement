@@ -69,6 +69,7 @@ export function HealthForm({
   cattleId,
   record,
   successHref,
+  defaultType,
 }: {
   action: (state: ActionState, formData: FormData) => Promise<ActionState>;
   today: string;
@@ -79,10 +80,12 @@ export function HealthForm({
   record?: HealthRecord;
   /** Where to go after a successful save. */
   successHref?: string;
+  /** New record: start with this type, and quick picks of only this type. */
+  defaultType?: HealthRecordType;
 }) {
   const { t, f, options } = useI18n();
-  const presets = options("health_preset");
-  const [type, setType] = useState<HealthRecordType>(record?.record_type ?? "vaccination");
+  const presets = options("health_preset").filter((p) => !defaultType || !p.meta.record_type || p.meta.record_type === defaultType);
+  const [type, setType] = useState<HealthRecordType>(record?.record_type ?? defaultType ?? "vaccination");
   const [product, setProduct] = useState(record ? (record.product ?? record.description) : "");
   const [interval, setInterval] = useState(record?.interval_days ? String(record.interval_days) : "");
   const [date, setDate] = useState(record?.record_date ?? today);

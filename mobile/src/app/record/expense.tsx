@@ -13,6 +13,7 @@ import { usePrefs } from "@/lib/prefs";
 import { farmSections, txnEntry, uuid } from "@/lib/records";
 import { useSession } from "@/lib/session";
 import { useToast } from "@/lib/toast";
+import { inputRadius } from "@/lib/theme";
 
 /** A cost (feed, labour, electricity…) or other money in, for one part of the farm or the whole farm. */
 export default function Expense() {
@@ -105,7 +106,7 @@ export default function Expense() {
           <NumberField label={t("sale.unitPrice")} value={rate} onChange={setRate} testID="expense-rate" />
         </View>
       </View>
-      <TextInput mode="outlined" label={t("txn.description")} value={description} onChangeText={setDescription} testID="expense-desc" />
+      <TextInput outlineStyle={inputRadius} mode="outlined" label={t("txn.description")} value={description} onChangeText={setDescription} testID="expense-desc" />
       <DateField value={date} onChange={setDate} />
     </FormScreen>
   );

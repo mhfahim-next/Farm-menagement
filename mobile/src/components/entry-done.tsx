@@ -2,6 +2,7 @@ import { router } from "expo-router";
 import { StyleSheet, View } from "react-native";
 import { Button, Icon, Text, useTheme } from "react-native-paper";
 import { usePrefs } from "@/lib/prefs";
+import { Pop } from "./motion";
 
 export type NextStep = { label: string; icon: string; go: () => void; testID: string };
 
@@ -11,7 +12,11 @@ export function EntryDone({ title, body, queued, next }: { title: string; body: 
   const theme = useTheme();
   return (
     <View style={styles.box} testID="entry-done">
-      <Icon source={queued ? "cloud-upload-outline" : "check-circle"} size={72} color={queued ? theme.colors.tertiary : theme.colors.primary} />
+      <Pop on onMount>
+        <View style={[styles.halo, { backgroundColor: queued ? theme.colors.tertiaryContainer : theme.colors.primaryContainer }]}>
+          <Icon source={queued ? "cloud-upload-outline" : "check-circle"} size={72} color={queued ? theme.colors.tertiary : theme.colors.primary} />
+        </View>
+      </Pop>
       <Text variant="headlineSmall" style={styles.center} testID="entry-done-title">
         {title}
       </Text>
@@ -40,6 +45,7 @@ export function EntryDone({ title, body, queued, next }: { title: string; body: 
 const styles = StyleSheet.create({
   box: { flex: 1, alignItems: "center", justifyContent: "center", padding: 24, gap: 12 },
   center: { textAlign: "center" },
+  halo: { width: 120, height: 120, borderRadius: 60, alignItems: "center", justifyContent: "center", marginBottom: 8 },
   actions: { alignSelf: "stretch", gap: 10, marginTop: 16, maxWidth: 420, width: "100%", marginHorizontal: "auto" },
   btn: { height: 48 },
 });

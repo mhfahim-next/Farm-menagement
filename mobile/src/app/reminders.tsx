@@ -7,7 +7,7 @@ import { OfflineNote } from "@/components/offline-note";
 import { ReminderItem } from "@/components/reminder-item";
 import { writeCache } from "@/lib/cache";
 import { usePrefs } from "@/lib/prefs";
-import { markDone, useReminders } from "@/lib/reminders";
+import { groupReminders, markDone, useReminders } from "@/lib/reminders";
 import { useSession } from "@/lib/session";
 import { useToast } from "@/lib/toast";
 
@@ -71,7 +71,18 @@ export default function Reminders() {
               <Text variant="titleMedium">{t("rem.allClear")}</Text>
             </View>
           ) : (
-            open.map((r) => <ReminderItem key={r.key} r={r} onDone={() => done(r.key)} />)
+            groupReminders(open).map((s) => (
+              <View key={s.group} style={styles.section} testID={s.group ? `rem-group-${s.group}` : undefined}>
+                {s.title && (
+                  <Text variant="titleSmall" style={[styles.heading, { color: theme.colors.onSurfaceVariant, borderBottomColor: theme.colors.outlineVariant }]} accessibilityRole="header">
+                    {s.title} · {s.items.length}
+                  </Text>
+                )}
+                {s.items.map((r) => (
+                  <ReminderItem key={r.key} r={r} onDone={() => done(r.key)} />
+                ))}
+              </View>
+            ))
           )}
           {data && data.done > 0 && (
             <Text variant="labelMedium" style={{ color: theme.colors.onSurfaceVariant, textAlign: "center", marginTop: 12 }}>
@@ -89,4 +100,6 @@ const styles = StyleSheet.create({
   content: { padding: 12, paddingBottom: 40 },
   inner: { width: "100%", maxWidth: 720, alignSelf: "center" },
   empty: { alignItems: "center", gap: 12, marginTop: 48 },
+  section: { marginBottom: 12 },
+  heading: { paddingHorizontal: 16, paddingTop: 8, paddingBottom: 6, borderBottomWidth: StyleSheet.hairlineWidth },
 });

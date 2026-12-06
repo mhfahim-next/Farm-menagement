@@ -15,6 +15,7 @@ import { useOutbox } from "@/lib/outbox";
 import { usePrefs } from "@/lib/prefs";
 import { addDays, isDate } from "@/lib/records";
 import { useSession } from "@/lib/session";
+import { inputRadius } from "@/lib/theme";
 
 const EMPTY: FlockFields = { eggs: "", broken: "", mortality: "", culled: "", feed: "", weight: "" };
 /** One flock's day: eggs, deaths, birds taken out, feed (from stock) and, for broilers, weight. */
@@ -146,7 +147,7 @@ function FlockDay({
 
   const field = (k: keyof FlockFields, label: string, icon: string, hint?: string) => (
     <View style={styles.half}>
-      <TextInput
+      <TextInput outlineStyle={inputRadius}
         mode="outlined"
         label={label}
         value={f[k] ?? ""}

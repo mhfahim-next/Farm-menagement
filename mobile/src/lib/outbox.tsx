@@ -7,6 +7,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { AppState } from "react-native";
 import { isNetworkError } from "./entries";
 import { farmToday } from "./dates";
+import { feel } from "./haptics";
 import { isOnline, onReconnect } from "./net";
 import { cancelEvening } from "./notify";
 import { dropKeptPhoto, removePhoto, uploadPhoto } from "./photos";
@@ -346,11 +347,16 @@ export function OutboxProvider({ children }: { children: ReactNode }) {
         if ((!failed || failed.network) && ((e.kind === "milk" && e.data.record_date === today) || (e.kind === "flock" && e.data.log_date === today))) cancelEvening();
         if (!failed) {
           if (r && "conflicts" in r) addNotes(entry, r.conflicts);
+          feel.success();
           return { status: "saved" };
         }
-        if (!failed.network) return { status: "error", error: failed.error };
+        if (!failed.network) {
+          feel.error();
+          return { status: "error", error: failed.error };
+        }
         add(store, { ...e, userId } as NewEntry, entry.id, entry.createdAt);
         if (pending) sync();
+        feel.success();
         return { status: "queued" };
       },
       sync,

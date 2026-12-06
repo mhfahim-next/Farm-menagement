@@ -8,6 +8,8 @@ import { usePrefs } from "@/lib/prefs";
 import { useSession } from "@/lib/session";
 import { decideApproval, useApprovals, type ApprovalItem } from "@/lib/site-api";
 import { useToast } from "@/lib/toast";
+import { inputRadius } from "@/lib/theme";
+import { usePull } from "@/components/pull";
 
 /**
  * Doctors' health and breeding entries. The owner or a manager approves or
@@ -19,6 +21,7 @@ export default function Approvals() {
   const toast = useToast();
   const farm = useSession().current?.farm;
   const { data, offline, error, reload } = useApprovals(farm?.id, locale);
+  const pull = usePull(reload);
   const [busy, setBusy] = useState<string | null>(null);
   const [rejecting, setRejecting] = useState<ApprovalItem | null>(null);
   const [note, setNote] = useState("");
@@ -97,7 +100,7 @@ export default function Approvals() {
         <Appbar.BackAction onPress={back} accessibilityLabel={t("animal.back")} />
         <Appbar.Content title={t("appr.title")} />
       </Appbar.Header>
-      <ScrollView contentContainerStyle={styles.content}>
+      <ScrollView refreshControl={pull} contentContainerStyle={styles.content}>
         <View style={styles.inner}>
           {offline && <OfflineNote />}
           {error && !data && <FormError message={t("common.error")} detail={error} />}
@@ -131,7 +134,7 @@ export default function Approvals() {
           <Dialog.Title>{t("appr.reject")}</Dialog.Title>
           <Dialog.Content style={{ gap: 8 }}>
             <Text variant="bodyMedium">{rejecting?.title}</Text>
-            <TextInput mode="outlined" label={t("appr.reasonLabel")} value={note} onChangeText={setNote} multiline maxLength={500} testID="reject-note" />
+            <TextInput outlineStyle={inputRadius} mode="outlined" label={t("appr.reasonLabel")} value={note} onChangeText={setNote} multiline maxLength={500} testID="reject-note" />
           </Dialog.Content>
           <Dialog.Actions>
             <Button onPress={() => setRejecting(null)}>{t("common.cancel")}</Button>

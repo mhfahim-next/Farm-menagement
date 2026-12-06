@@ -14,6 +14,7 @@ import { diff } from "@/lib/outbox-core";
 import { STAFF_SECTIONS, staffEntry, uuid } from "@/lib/records";
 import { useSession } from "@/lib/session";
 import { useToast } from "@/lib/toast";
+import { inputRadius } from "@/lib/theme";
 
 /** A new worker, or changes to one (including marking them as no longer working). */
 export default function StaffForm() {
@@ -73,8 +74,8 @@ export default function StaffForm() {
         </>
       }
     >
-      <TextInput mode="outlined" label={t("staff.name")} value={name} onChangeText={setName} testID="staff-name" />
-      <TextInput mode="outlined" label={t("sale.phone")} value={phone} onChangeText={setPhone} keyboardType="phone-pad" testID="staff-phone" />
+      <TextInput outlineStyle={inputRadius} mode="outlined" label={t("staff.name")} value={name} onChangeText={setName} testID="staff-name" />
+      <TextInput outlineStyle={inputRadius} mode="outlined" label={t("sale.phone")} value={phone} onChangeText={setPhone} keyboardType="phone-pad" testID="staff-phone" />
       {positions.length > 0 && (
         <>
           <Label>{t("staff.position")}</Label>
@@ -94,7 +95,7 @@ export default function StaffForm() {
       )}
       <NumberField label={t("staff.salary")} value={salary} onChange={setSalary} testID="staff-salary" />
       {!id && <DateField label={t("staff.joinDate")} value={joinDate} onChange={setJoinDate} />}
-      <TextInput mode="outlined" label={t("rec.notes")} value={notes} onChangeText={setNotes} multiline testID="staff-notes" />
+      <TextInput outlineStyle={inputRadius} mode="outlined" label={t("rec.notes")} value={notes} onChangeText={setNotes} multiline testID="staff-notes" />
       {id ? (
         <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
           <Text variant="bodyLarge">{t("staff.stillWorking")}</Text>

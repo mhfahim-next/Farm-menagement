@@ -1,9 +1,10 @@
 import type { EmailOtpType, User } from "@supabase/supabase-js";
-import { NextResponse, type NextRequest } from "next/server";
+import type { NextRequest } from "next/server";
 import { recordPresence } from "@/lib/geo";
 import { createClient } from "@/lib/supabase/server";
 import { savedLocale } from "@/lib/i18n/core";
 import { localePath } from "@/lib/i18n/paths";
+import { redirectTo } from "@/lib/redirect";
 
 // Accounts that existed before Google login (or whose profile row was made without
 // the Google data) get their empty name and photo filled in. Existing values are kept.
@@ -22,12 +23,12 @@ async function fillProfileFromGoogle(supabase: Awaited<ReturnType<typeof createC
 // Target of the links in Supabase auth emails (signup confirmation,
 // magic link, password recovery).
 export async function GET(request: NextRequest) {
-  const { searchParams, origin } = request.nextUrl;
+  const { searchParams } = request.nextUrl;
   const tokenHash = searchParams.get("token_hash");
   const type = searchParams.get("type") as EmailOtpType | null;
   const code = searchParams.get("code");
   // Google (or the user) cancelled / refused the sign-in.
-  if (searchParams.get("error")) return NextResponse.redirect(new URL(`${localePath("/login", savedLocale(request))}?error=oauth`, origin));
+  if (searchParams.get("error")) return redirectTo(`${localePath("/login", savedLocale(request))}?error=oauth`);
   const nextParam = searchParams.get("next") ?? "/dashboard";
   const next = nextParam.startsWith("/") && !nextParam.startsWith("//") ? nextParam : "/dashboard";
 
@@ -37,8 +38,9 @@ export async function GET(request: NextRequest) {
     const { error } = await supabase.auth.verifyOtp({ type, token_hash: tokenHash });
     if (!error) {
       await recordPresence(supabase, type === "signup" ? "signup" : "login");
-      return NextResponse.redirect(new URL(next, origin));
+      return redirectTo(next);
     }
+    console.error("Sign-in link failed (verifyOtp):", error.message);
   } else if (code) {
     const { data, error } = await supabase.auth.exchangeCodeForSession(code);
     if (!error) {
@@ -46,9 +48,12 @@ export async function GET(request: NextRequest) {
       const isNew = !!data.user && Date.now() - Date.parse(data.user.created_at) < 2 * 60_000;
       await recordPresence(supabase, isNew ? "signup" : "login");
       if (data.user) await fillProfileFromGoogle(supabase, data.user);
-      return NextResponse.redirect(new URL(next, origin));
+      return redirectTo(next);
     }
+    // Shows in the host's log (Vercel logs, cPanel stderr.log): e.g. an expired
+    // code, or no code verifier cookie because the sign-in started on another address.
+    console.error("Sign-in failed (exchangeCodeForSession):", error.message);
   }
 
-  return NextResponse.redirect(new URL(`${localePath("/login", savedLocale(request))}?error=link`, origin));
+  return redirectTo(`${localePath("/login", savedLocale(request))}?error=link`);
 }

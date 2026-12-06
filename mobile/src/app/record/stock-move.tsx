@@ -11,6 +11,7 @@ import { useOutbox } from "@/lib/outbox";
 import { STOCK_SECTIONS, stockMoveEntry, uuid } from "@/lib/records";
 import { useSession } from "@/lib/session";
 import { useToast } from "@/lib/toast";
+import { inputRadius } from "@/lib/theme";
 
 /** Bought more, used some, or counted what is left. Purchases go into the farm's expenses. */
 export default function StockMoveForm() {
@@ -98,7 +99,7 @@ export default function StockMoveForm() {
         <>
           <NumberField label={t("stock.unitPrice", { unit })} value={price} onChange={setPrice} testID="move-price" />
           {!price && <NumberField label={t("stock.total")} value={amount} onChange={setAmount} testID="move-amount" />}
-          <TextInput mode="outlined" label={t("stock.supplier")} value={supplier} onChangeText={setSupplier} testID="move-supplier" />
+          <TextInput outlineStyle={inputRadius} mode="outlined" label={t("stock.supplier")} value={supplier} onChangeText={setSupplier} testID="move-supplier" />
         </>
       )}
       {type === "use" && (
@@ -118,7 +119,7 @@ export default function StockMoveForm() {
           )}
         </>
       )}
-      <TextInput mode="outlined" label={t("rec.notes")} value={notes} onChangeText={setNotes} multiline testID="move-notes" />
+      <TextInput outlineStyle={inputRadius} mode="outlined" label={t("rec.notes")} value={notes} onChangeText={setNotes} multiline testID="move-notes" />
     </FormScreen>
   );
 }

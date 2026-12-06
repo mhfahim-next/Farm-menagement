@@ -8,6 +8,9 @@ export const KEYS = {
   theme: "ff.theme",
   farm: "ff.farm",
   planPending: "ff.planPending",
+  webCardHidden: "ff.webCardHidden",
+  startHidden: "ff.startHidden",
+  startEntryDone: "ff.startEntryDone",
 } as const;
 
 export function getItem(key: string): string | null {

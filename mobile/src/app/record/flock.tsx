@@ -12,6 +12,7 @@ import { useOutbox } from "@/lib/outbox";
 import { flockNew, uuid } from "@/lib/records";
 import { useSession } from "@/lib/session";
 import { useToast } from "@/lib/toast";
+import { inputRadius } from "@/lib/theme";
 
 /** Start a layer flock, or a broiler / Sonali batch. */
 export default function NewFlock() {
@@ -77,7 +78,7 @@ export default function NewFlock() {
           buttons={kinds.map((k) => ({ value: k, label: t(`entry.kind.${k}` as "entry.kind.layer"), testID: `kind-${k}` }))}
         />
       )}
-      <TextInput mode="outlined" label={t("flock.name")} value={name} onChangeText={setName} testID="flock-name" />
+      <TextInput outlineStyle={inputRadius} mode="outlined" label={t("flock.name")} value={name} onChangeText={setName} testID="flock-name" />
       <NumberField label={meat ? t("flock.chicks") : t("flock.birds")} value={count} onChange={setCount} testID="flock-count" />
       {meat ? (
         <NumberField label={t("flock.chickPrice")} value={chickPrice} onChange={setChickPrice} icon="cash" testID="flock-chick-price" />
@@ -86,7 +87,7 @@ export default function NewFlock() {
       )}
       <Label>{t("animal.breed")}</Label>
       <ChoiceChips options={breeds.map((o) => ({ value: o.value, label: optionLabel(options, "flock_breed", o.value, locale) }))} value={breed} onChange={(v) => setBreed(v === breed ? "" : v)} testID="fbreed" />
-      <TextInput mode="outlined" label={t("flock.shed")} value={shed} onChangeText={setShed} />
+      <TextInput outlineStyle={inputRadius} mode="outlined" label={t("flock.shed")} value={shed} onChangeText={setShed} />
       <DateField value={date} onChange={setDate} label={t("flock.placed")} />
     </FormScreen>
   );

@@ -11,6 +11,8 @@ import { usePrefs } from "@/lib/prefs";
 import { useSession } from "@/lib/session";
 import { supabase } from "@/lib/supabase";
 import { useToast } from "@/lib/toast";
+import { inputRadius } from "@/lib/theme";
+import { usePull } from "@/components/pull";
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -24,6 +26,7 @@ export default function Team() {
   const me = s.session?.user.id;
   const manager = isManager(role);
   const { data, reload } = useCached(farm ? `team.${farm.id}` : null, () => fetchTeam(farm!.id, manager));
+  const pull = usePull(reload);
   useFocusEffect(
     useCallback(() => {
       reload();
@@ -74,9 +77,9 @@ export default function Team() {
         <Appbar.BackAction onPress={back} accessibilityLabel={t("animal.back")} />
         <Appbar.Content title={t("team.title")} />
       </Appbar.Header>
-      <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+      <ScrollView refreshControl={pull} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
         <View style={styles.inner}>
-          <Card mode="outlined" style={styles.card}>
+          <Card mode="contained" style={[styles.card, { backgroundColor: theme.colors.elevation.level1 }]}>
             <Card.Title title={t("team.members")} titleVariant="titleMedium" />
             {(data?.members ?? []).map((m) => (
               <List.Item
@@ -102,13 +105,13 @@ export default function Team() {
           </Card>
 
           {manager && (
-            <Card mode="outlined" style={styles.card}>
+            <Card mode="contained" style={[styles.card, { backgroundColor: theme.colors.elevation.level1 }]}>
               <Card.Title title={t("team.invite")} titleVariant="titleMedium" />
               <Card.Content style={{ gap: 10 }}>
                 <Text variant="bodySmall" style={{ color: theme.colors.onSurfaceVariant }}>
                   {t("team.inviteHint")}
                 </Text>
-                <TextInput mode="outlined" label={t("team.email")} value={email} onChangeText={setEmail} keyboardType="email-address" autoCapitalize="none" autoComplete="email" testID="invite-email" />
+                <TextInput outlineStyle={inputRadius} mode="outlined" label={t("team.email")} value={email} onChangeText={setEmail} keyboardType="email-address" autoCapitalize="none" autoComplete="email" testID="invite-email" />
                 <ChoiceChips options={roles.map((r) => ({ value: r, label: t(`role.${r}`) }))} value={inviteRole} onChange={setInviteRole} testID="invite-role" />
                 <FormError message={error} />
                 <Button mode="contained" icon="email-fast-outline" onPress={invite} loading={busy} disabled={busy} testID="invite-send">

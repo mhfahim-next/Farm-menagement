@@ -1,11 +1,12 @@
-import { NextResponse, type NextRequest } from "next/server";
+import type { NextRequest } from "next/server";
 import { confirmStripeSession, markOnlineFailed, stripeSession } from "@/lib/payment-providers";
+import { redirectTo } from "@/lib/redirect";
 
 /** Stripe sends the payer back here. The payment is checked with Stripe, not taken from the address. */
 export async function GET(request: NextRequest) {
   const sp = request.nextUrl.searchParams;
   const pid = sp.get("pid") ?? "";
-  const back = (result: string) => NextResponse.redirect(new URL(`/dashboard/plan?pay=${result}`, request.url), 303);
+  const back = (result: string) => redirectTo(`/dashboard/plan?pay=${result}`, 303);
 
   if (sp.get("cancelled")) {
     await markOnlineFailed(pid, "stripe");

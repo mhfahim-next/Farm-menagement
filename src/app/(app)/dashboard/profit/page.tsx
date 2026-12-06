@@ -47,18 +47,18 @@ export default async function ProfitPage({ searchParams }: PageProps<"/dashboard
           <EmptyState title={kind === "dairy" ? t("profit.noMilk") : t("profit.noEggs")} />
         ) : (
           <>
-            <div className="grid grid-cols-3 gap-3 text-center">
-              <div className="rounded-xl bg-red-50 p-3">
+            <div className="grid grid-cols-3 gap-2 text-center sm:gap-3">
+              <div className="min-w-0 rounded-xl bg-red-50 p-2 sm:p-3">
                 <p className="text-xs font-medium text-red-800">{t("profit.cost")} {unit}</p>
-                <p className="mt-1 text-2xl font-bold tabular-nums text-red-700">{money2(r.costPerUnit)}</p>
+                <p className="mt-1 text-base leading-tight font-bold tabular-nums [overflow-wrap:anywhere] sm:text-2xl text-red-700">{money2(r.costPerUnit)}</p>
               </div>
-              <div className="rounded-xl bg-sky-50 p-3">
+              <div className="min-w-0 rounded-xl bg-sky-50 p-2 sm:p-3">
                 <p className="text-xs font-medium text-sky-800">{t("profit.income")} {unit}</p>
-                <p className="mt-1 text-2xl font-bold tabular-nums text-sky-700">{money2(r.incomePerUnit)}</p>
+                <p className="mt-1 text-base leading-tight font-bold tabular-nums [overflow-wrap:anywhere] sm:text-2xl text-sky-700">{money2(r.incomePerUnit)}</p>
               </div>
-              <div className={`rounded-xl p-3 ${good ? "bg-emerald-50" : "bg-amber-50"}`}>
+              <div className={`min-w-0 rounded-xl p-2 sm:p-3 ${good ? "bg-emerald-50" : "bg-amber-50"}`}>
                 <p className={`text-xs font-medium ${good ? "text-emerald-800" : "text-amber-800"}`}>{t("profit.profit")} {unit}</p>
-                <p className={`mt-1 text-2xl font-bold tabular-nums ${good ? "text-emerald-700" : "text-amber-700"}`}>{money2(r.profitPerUnit)}</p>
+                <p className={`mt-1 text-base leading-tight font-bold tabular-nums [overflow-wrap:anywhere] sm:text-2xl ${good ? "text-emerald-700" : "text-amber-700"}`}>{money2(r.profitPerUnit)}</p>
               </div>
             </div>
             <dl className="mt-4 grid grid-cols-2 gap-x-4 gap-y-2 text-sm">

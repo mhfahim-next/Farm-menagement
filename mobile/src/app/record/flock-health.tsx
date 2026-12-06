@@ -13,6 +13,7 @@ import { useOutbox } from "@/lib/outbox";
 import { addDays, healthEntry, uuid } from "@/lib/records";
 import { useSession } from "@/lib/session";
 import { useToast } from "@/lib/toast";
+import { inputRadius } from "@/lib/theme";
 
 /** A vaccine, dewormer, spray or medicine course for one or more flocks. */
 export default function FlockHealth() {
@@ -94,14 +95,14 @@ export default function FlockHealth() {
       <ChoiceChips options={presets.map((p) => ({ value: p.value, label: optionLabel(options, "flock_health_preset", p.value, locale) }))} value={[]} onChange={usePreset} testID="fpreset" />
       <Label>{t("rec.what")}</Label>
       <ChoiceChips options={types.map((o) => ({ value: o.value, label: optionLabel(options, "health_type", o.value, locale) }))} value={type} onChange={setType} testID="fhtype" />
-      <TextInput mode="outlined" label={t("rec.product")} value={product} onChangeText={setProduct} testID="fh-product" />
+      <TextInput outlineStyle={inputRadius} mode="outlined" label={t("rec.product")} value={product} onChangeText={setProduct} testID="fh-product" />
       <NumberField label={t("rec.interval")} value={interval} onChange={setInterval} affix={t("rec.daysShort")} />
       <HelperText type="info" visible>
         {next ? t("rec.nextDue", { date: fmt(next) }) : t("rec.intervalHint")}
       </HelperText>
       <DateField value={date} onChange={setDate} />
       <NumberField label={t("rec.cost")} value={cost} onChange={setCost} icon="cash" />
-      <TextInput mode="outlined" label={t("rec.notes")} value={notes} onChangeText={setNotes} />
+      <TextInput outlineStyle={inputRadius} mode="outlined" label={t("rec.notes")} value={notes} onChangeText={setNotes} />
     </FormScreen>
   );
 }

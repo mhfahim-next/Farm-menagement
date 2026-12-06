@@ -3,6 +3,7 @@ import * as WebBrowser from "expo-web-browser";
 import { List, IconButton, useTheme } from "react-native-paper";
 import { siteLink } from "@/lib/env";
 import { usePrefs } from "@/lib/prefs";
+import { warnColor } from "@/lib/theme";
 import { appRoute, type AppReminder } from "@/lib/reminders";
 
 const ICON: Record<string, string> = {
@@ -24,7 +25,7 @@ const ICON: Record<string, string> = {
 export function ReminderItem({ r, onDone }: { r: AppReminder; onDone?: () => void }) {
   const theme = useTheme();
   const { t } = usePrefs();
-  const color = r.tone === "red" ? theme.colors.error : r.tone === "amber" ? "#b45309" : theme.colors.primary;
+  const color = r.tone === "red" ? theme.colors.error : r.tone === "amber" ? warnColor(theme) : theme.colors.primary;
   const open = () => {
     const to = appRoute(r.href);
     if (to) router.push(to as never);

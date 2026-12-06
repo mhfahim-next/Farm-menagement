@@ -12,6 +12,7 @@ import { diff } from "@/lib/outbox-core";
 import { ITEM_KINDS, ITEM_UNITS, STOCK_SECTIONS, stockItemEntry, uuid } from "@/lib/records";
 import { useSession } from "@/lib/session";
 import { useToast } from "@/lib/toast";
+import { inputRadius } from "@/lib/theme";
 
 /** A new stock item (a feed, a medicine…), or changes to one. */
 export default function StockItemForm() {
@@ -73,7 +74,7 @@ export default function StockItemForm() {
         </>
       }
     >
-      <TextInput mode="outlined" label={t("stock.name")} value={name} onChangeText={setName} testID="stock-name" />
+      <TextInput outlineStyle={inputRadius} mode="outlined" label={t("stock.name")} value={name} onChangeText={setName} testID="stock-name" />
       <Label>{t("stock.kind")}</Label>
       <ChoiceChips options={ITEM_KINDS.map((k) => ({ value: k, label: t(`stock.kind.${k}`) }))} value={kind} onChange={setKind} testID="stock-kind" />
       <Label>{t("stock.unit")}</Label>
@@ -82,7 +83,7 @@ export default function StockItemForm() {
       <Label>{t("stock.section")}</Label>
       <ChoiceChips options={STOCK_SECTIONS.map((s) => ({ value: s, label: t(`stock.sec.${s}`) }))} value={module} onChange={setModule} testID="stock-section" />
       <NumberField label={t("stock.lowStock")} value={lowStock} onChange={setLowStock} testID="stock-low-at" />
-      <TextInput mode="outlined" label={t("rec.notes")} value={notes} onChangeText={setNotes} multiline testID="stock-notes" />
+      <TextInput outlineStyle={inputRadius} mode="outlined" label={t("rec.notes")} value={notes} onChangeText={setNotes} multiline testID="stock-notes" />
       {id ? (
         <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
           <Text variant="bodyLarge">{t("stock.archive")}</Text>

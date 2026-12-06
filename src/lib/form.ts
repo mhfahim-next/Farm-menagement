@@ -61,6 +61,8 @@ export function dbError(t: I18n["t"], error: { code?: string; message: string })
   if (limit) return t(PLAN_LIMIT_KEYS[limit[1] as keyof typeof PLAN_LIMIT_KEYS], { n: Number(limit[2]) });
   if (error.code === "23505") return t("common.dbDuplicate");
   if (error.code === "23514") return t("common.dbRange");
+  // "numeric field overflow": a number too big for its column.
+  if (error.code === "22003") return t("common.dbRange");
   if (error.code === "42501") return t("common.dbForbidden");
   return error.message;
 }

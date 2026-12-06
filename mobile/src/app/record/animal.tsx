@@ -1,7 +1,7 @@
 import { router, useLocalSearchParams } from "expo-router";
 import { useEffect, useState } from "react";
 import { View } from "react-native";
-import { Button, Dialog, Portal, SegmentedButtons, Switch, Text, TextInput } from "react-native-paper";
+import { Button, Dialog, Portal, SegmentedButtons, Switch, Text, TextInput, useTheme } from "react-native-paper";
 import { AnimalPicker, ChoiceChips, DateField, Label, NumberField } from "@/components/fields";
 import { FormError } from "@/components/form-error";
 import { FormScreen } from "@/components/form-screen";
@@ -21,6 +21,7 @@ import { animalEntry, speciesOfCategory, uuid } from "@/lib/records";
 import { useSession } from "@/lib/session";
 import { supabase } from "@/lib/supabase";
 import { useToast } from "@/lib/toast";
+import { inputRadius } from "@/lib/theme";
 
 type Row = {
   id: string;
@@ -46,6 +47,7 @@ const FEMALE = ["cow", "heifer", "doe", "doeling", "ewe", "ewe_lamb"];
 export default function AnimalForm() {
   const { id, group: groupParam } = useLocalSearchParams<{ id?: string; group?: string }>();
   const { t, locale } = usePrefs();
+  const theme = useTheme();
   const { current } = useSession();
   const farm = current?.farm;
   const options = useOptions();
@@ -232,8 +234,8 @@ export default function AnimalForm() {
           ]}
         />
       )}
-      <TextInput mode="outlined" label={t("animal.tagLabel")} value={tag} onChangeText={setTag} autoCapitalize="characters" testID="animal-tag" />
-      <TextInput mode="outlined" label={t("animal.nameLabel")} value={name} onChangeText={setName} testID="animal-name" />
+      <TextInput outlineStyle={inputRadius} mode="outlined" label={t("animal.tagLabel")} value={tag} onChangeText={setTag} autoCapitalize="characters" testID="animal-tag" />
+      <TextInput outlineStyle={inputRadius} mode="outlined" label={t("animal.nameLabel")} value={name} onChangeText={setName} testID="animal-name" />
       <Label>{t("animal.type")}</Label>
       <ChoiceChips options={types.map((o) => ({ value: o.value, label: optionLabel(options, "cattle_category", o.value, locale) }))} value={category} onChange={setCategory} testID="type" />
       <Label>{t("animal.breed")}</Label>
@@ -258,7 +260,7 @@ export default function AnimalForm() {
       ) : (
         <Text variant="bodySmall">{t("animal.noMothers")}</Text>
       )}
-      <TextInput mode="outlined" label={t("animal.father")} value={father} onChangeText={setFather} />
+      <TextInput outlineStyle={inputRadius} mode="outlined" label={t("animal.father")} value={father} onChangeText={setFather} />
       {editing && (
         <>
           <Label>{t("animal.status")}</Label>
@@ -281,9 +283,9 @@ export default function AnimalForm() {
           )}
         </View>
       )}
-      <TextInput mode="outlined" label={t("rec.notes")} value={notes} onChangeText={setNotes} multiline />
+      <TextInput outlineStyle={inputRadius} mode="outlined" label={t("rec.notes")} value={notes} onChangeText={setNotes} multiline />
       {editing && canDelete && (
-        <Button mode="text" icon="delete-outline" textColor="#b91c1c" onPress={() => setConfirmDelete(true)} testID="animal-delete">
+        <Button mode="text" icon="delete-outline" textColor={theme.colors.error} onPress={() => setConfirmDelete(true)} testID="animal-delete">
           {t("animal.delete")}
         </Button>
       )}
@@ -295,7 +297,7 @@ export default function AnimalForm() {
           </Dialog.Content>
           <Dialog.Actions>
             <Button onPress={() => setConfirmDelete(false)}>{t("common.cancel")}</Button>
-            <Button textColor="#b91c1c" onPress={remove} testID="animal-delete-confirm">
+            <Button textColor={theme.colors.error} onPress={remove} testID="animal-delete-confirm">
               {t("animal.deleteYes")}
             </Button>
           </Dialog.Actions>

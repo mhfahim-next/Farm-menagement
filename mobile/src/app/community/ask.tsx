@@ -10,6 +10,7 @@ import { useOnline } from "@/lib/net";
 import { usePrefs } from "@/lib/prefs";
 import { useSession } from "@/lib/session";
 import { useToast } from "@/lib/toast";
+import { inputRadius } from "@/lib/theme";
 
 /** Ask the community: topic, one-line question, details, up to 4 photos. */
 export default function AskScreen() {
@@ -51,11 +52,11 @@ export default function AskScreen() {
           </Text>
           <Label>{t("community.fieldTopic")}</Label>
           <ChoiceChips options={(topics.data ?? []).map((x) => ({ value: x.id, label: locale === "bn" ? x.name_bn : x.name_en }))} value={topic} onChange={(v) => setTopic(v === topic ? "" : v)} testID="cm-ask-topic" />
-          <TextInput mode="outlined" label={t("community.fieldTitle")} placeholder={t("community.titlePlaceholder")} value={title} onChangeText={setTitle} maxLength={200} testID="cm-ask-title" />
+          <TextInput outlineStyle={inputRadius} mode="outlined" label={t("community.fieldTitle")} placeholder={t("community.titlePlaceholder")} value={title} onChangeText={setTitle} maxLength={200} testID="cm-ask-title" />
           <Text variant="bodySmall" style={{ color: theme.colors.onSurfaceVariant }}>
             {t("community.titleHint")}
           </Text>
-          <TextInput mode="outlined" multiline numberOfLines={6} label={t("community.fieldBody")} value={body} onChangeText={setBody} maxLength={10000} testID="cm-ask-body" />
+          <TextInput outlineStyle={inputRadius} mode="outlined" multiline numberOfLines={6} label={t("community.fieldBody")} value={body} onChangeText={setBody} maxLength={10000} testID="cm-ask-body" />
           <Text variant="bodySmall" style={{ color: theme.colors.onSurfaceVariant }}>
             {t("community.bodyHint")}
           </Text>

@@ -79,6 +79,7 @@ export default async function DashboardLayout({ children }: LayoutProps<"/dashbo
         { href: "/dashboard/cattle", label: t("nav.cattle"), icon: "cattle" },
         { href: "/dashboard/health", label: t("nav.health"), icon: "health" },
         { href: "/dashboard/breeding", label: t("nav.breeding"), icon: "breeding" },
+        { href: "/dashboard/pregnancy", label: t("nav.pregnancy"), icon: "pregnancy" },
         { href: "/dashboard/approvals", label: t("nav.approvals"), icon: "approvals" },
         { href: "/dashboard/notifications", label: t("nav.reminders"), icon: "reminders" },
         { href: "/dashboard/tools", label: t("nav.tools"), icon: "tools" },
@@ -94,7 +95,12 @@ export default async function DashboardLayout({ children }: LayoutProps<"/dashbo
               ...(farm.has_dairy ? [{ href: "/dashboard/milk", label: t("nav.milk"), icon: "milk" as const }] : []),
               { href: "/dashboard/health", label: t("nav.health"), icon: "health" as const },
               ...(keepsCattle(farm) ? [{ href: "/dashboard/feed", label: t("nav.feed"), icon: "feed" as const }] : []),
-              ...(breedsAnimals(farm) ? [{ href: "/dashboard/breeding", label: t("nav.breeding"), icon: "breeding" as const }] : []),
+              ...(breedsAnimals(farm)
+                ? [
+                    { href: "/dashboard/breeding", label: t("nav.breeding"), icon: "breeding" as const },
+                    { href: "/dashboard/pregnancy", label: t("nav.pregnancy"), icon: "pregnancy" as const },
+                  ]
+                : []),
               ...(fattens(farm) ? [{ href: "/dashboard/fattening", label: t("nav.fattening"), icon: "fattening" as const }] : []),
             ].map((i) => ({
               ...i,
@@ -126,6 +132,7 @@ export default async function DashboardLayout({ children }: LayoutProps<"/dashbo
           ...(isManager ? [{ href: "/dashboard/staff", label: t("nav.staff"), icon: "staff" as const }] : []),
           ...(isManager ? [{ href: "/dashboard/approvals", label: t("nav.approvals"), icon: "approvals" as const, badge: pendingApprovals }] : []),
           ...(isManager ? [{ href: "/dashboard/import", label: t("nav.import"), icon: "import" as const }] : []),
+          ...(isManager ? [{ href: "/dashboard/activity", label: t("nav.activity"), icon: "activity" as const }] : []),
           ...(isManager ? [{ href: "/dashboard/plan", label: t("nav.plan"), icon: "plan" as const }] : []),
           { href: "/dashboard/settings", label: t("nav.settings"), icon: "settings" as const },
         ].map((i) => ({ ...i, group: t("nav.group.farm") })),

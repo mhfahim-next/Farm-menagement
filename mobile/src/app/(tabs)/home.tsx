@@ -2,19 +2,25 @@ import * as WebBrowser from "expo-web-browser";
 import { router, useFocusEffect } from "expo-router";
 import { useCallback, useMemo, useState } from "react";
 import { RefreshControl, ScrollView, StyleSheet, View } from "react-native";
-import { Button, Card, Chip, Icon, Text, useTheme } from "react-native-paper";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { Button, Card, Icon, IconButton, Text, useTheme } from "react-native-paper";
 import { ApprovalBanner } from "@/components/approval-banner";
+import { HomeHeader } from "@/components/home-header";
 import { InviteCards } from "@/components/invite-card";
+import { FadeIn, Skeleton } from "@/components/motion";
+import { WeekTrend } from "@/components/week-trend";
 import { ReminderItem } from "@/components/reminder-item";
+import { StartChecklist } from "@/components/start-checklist";
+import { TodayEntry } from "@/components/today-entry";
 import { SyncBar } from "@/components/sync-bar";
 import { useReminders } from "@/lib/reminders";
 import { useCached } from "@/lib/cache";
-import { fetchToday, useAnimals, useFlocks, type Animal, type Flock, type Today } from "@/lib/data";
+import { fetchToday, isManager, isStaff, useAnimals, useBuyers, useFlocks, type Animal, type Flock, type Today } from "@/lib/data";
 import { farmToday } from "@/lib/dates";
 import { siteLink } from "@/lib/env";
 import { usePrefs } from "@/lib/prefs";
 import { useSession } from "@/lib/session";
+import { getItem, KEYS, setItem } from "@/lib/storage";
+import { RADIUS } from "@/lib/theme";
 
 type Summary = { cattle: number; goats: number; birds: number; milk: number; eggs: number };
 
@@ -22,12 +28,14 @@ type Summary = { cattle: number; goats: number; birds: number; milk: number; egg
 export default function Home() {
   const { t, n, locale } = usePrefs();
   const theme = useTheme();
-  const insets = useSafeAreaInsets();
   const { current, profile, restored, clearRestored } = useSession();
   const farm = current?.farm;
   const reminders = useReminders(farm?.id, locale);
   const { reload: reloadReminders } = reminders;
   const [refreshing, setRefreshing] = useState(false);
+  const [webHidden, setWebHidden] = useState(() => getItem(KEYS.webCardHidden) === "1");
+  const manager = isManager(current?.role);
+  const buyers = useBuyers(manager ? farm?.id : undefined);
   // From the same copies the other screens keep (so they work without internet too).
   const day = farmToday();
   const birdsFarm = Boolean(farm?.has_layer || farm?.has_broiler);
@@ -57,6 +65,8 @@ export default function Home() {
   };
 
   if (!farm || !current) return null;
+  const staff = isStaff(current.role);
+  const hasAnimalSide = Boolean(farm.has_dairy || farm.has_fattening || farm.has_goat);
   const first = profile?.full_name?.trim().split(/\s+/)[0];
   const stats: { show: boolean; icon: string; label: string; value: string }[] = [
     { show: farm.has_dairy || farm.has_fattening, icon: "cow", label: t("home.cattle"), value: summary ? n(summary.cattle) : "…" },
@@ -69,29 +79,16 @@ export default function Home() {
   return (
     <ScrollView
       style={{ backgroundColor: theme.colors.background }}
-      contentContainerStyle={[styles.content, { paddingTop: insets.top + 16 }]}
+      contentContainerStyle={styles.content}
       refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} colors={[theme.colors.primary]} />}
       testID="home"
     >
+      <HomeHeader farm={farm.name} name={first} avatar={profile?.avatar_url} day={day} />
       <View style={styles.inner}>
-        <Text variant="headlineSmall" accessibilityRole="header" testID="home-hello">
-          {first ? t("home.hello", { name: first }) : t("home.helloNoName")}
-        </Text>
-        <Text variant="bodyLarge" style={{ color: theme.colors.onSurfaceVariant, marginTop: 4 }}>
-          {t("home.today", { farm: farm.name })}
-        </Text>
-        <View style={styles.chips}>
-          <Chip compact icon="account-outline">
-            {t(`role.${current.role}`)}
-          </Chip>
-          <Chip compact icon="star-outline" testID="plan-chip">
-            {t("home.planBadge", { plan: farm.plan === "free" || farm.plan === "pro" || farm.plan === "business" ? t(`plan.name.${farm.plan}`) : farm.plan })}
-          </Chip>
-        </View>
 
         <View style={styles.sync}>
           {restored && (
-            <Card mode="contained" style={{ borderRadius: 16, backgroundColor: theme.colors.primaryContainer }} testID="deletion-cancelled">
+            <Card mode="contained" style={{ borderRadius: RADIUS.md, backgroundColor: theme.colors.primaryContainer }} testID="deletion-cancelled">
               <Card.Content>
                 <Text variant="bodyMedium" style={{ color: theme.colors.onPrimaryContainer }}>
                   {t("profile.deletionCancelled")}
@@ -109,8 +106,30 @@ export default function Home() {
           <ApprovalBanner />
         </View>
 
+        {staff && (
+          <View style={styles.section}>
+            <TodayEntry today={todayData.data} flocks={flocks.data ?? []} dairy={Boolean(farm.has_dairy)} layer={Boolean(farm.has_layer || farm.has_broiler)} />
+          </View>
+        )}
+
+        {manager && (
+          <View style={styles.section}>
+            <StartChecklist
+              farmId={farm.id}
+              dairy={Boolean(farm.has_dairy)}
+              birds={birdsFarm}
+              animals={hasAnimalSide}
+              hasAnimals={(animals.data ?? []).length > 0}
+              hasFlocks={(flocks.data ?? []).length > 0}
+              hasBuyers={(buyers.data ?? []).length > 0}
+              wroteToday={Boolean(todayData.data && (todayData.data.sessions.length > 0 || todayData.data.flocks.length > 0))}
+            />
+          </View>
+        )}
+
         {reminders.data && (
-          <Card mode="outlined" style={styles.coming} testID="today-work">
+          <FadeIn index={1}>
+          <Card mode="contained" style={[styles.coming, { backgroundColor: theme.colors.elevation.level1 }]} testID="today-work">
             <Card.Title
               title={reminders.data.open.length ? t("home.work", { n: reminders.data.open.length }) : t("rem.allClear")}
               titleVariant="titleMedium"
@@ -127,30 +146,58 @@ export default function Home() {
               </Card.Actions>
             )}
           </Card>
+          </FadeIn>
         )}
 
         <View style={styles.grid}>
           {stats
             .filter((s) => s.show)
-            .map((s) => (
-              <Card key={s.label} mode="contained" style={[styles.stat, { backgroundColor: theme.colors.elevation.level2 }]}>
+            .map((s, i) => (
+              <FadeIn key={s.label} index={i + 2} style={styles.stat}>
+              <Card mode="contained" style={[styles.statCard, { backgroundColor: theme.colors.elevation.level2 }]}>
                 <Card.Content style={styles.statBody}>
                   <View style={[styles.statIcon, { backgroundColor: theme.colors.primaryContainer }]}>
                     <Icon source={s.icon} size={22} color={theme.colors.onPrimaryContainer} />
                   </View>
-                  <Text variant="headlineSmall" style={styles.statValue}>
-                    {s.value}
-                  </Text>
+                  {summary ? (
+                    <Text variant="headlineMedium" style={styles.statValue} numberOfLines={1} adjustsFontSizeToFit>
+                      {s.value}
+                    </Text>
+                  ) : (
+                    <Skeleton width={64} height={32} />
+                  )}
                   <Text variant="labelLarge" style={{ color: theme.colors.onSurfaceVariant }}>
                     {s.label}
                   </Text>
                 </Card.Content>
               </Card>
+              </FadeIn>
             ))}
         </View>
 
-        <Card mode="outlined" style={styles.coming}>
-          <Card.Title title={t("home.comingTitle")} titleVariant="titleMedium" left={(p) => <Icon {...p} source="monitor-cellphone" color={theme.colors.primary} />} />
+        <FadeIn index={6} style={styles.section}>
+          <WeekTrend farmId={farm.id} today={day} dairy={Boolean(farm.has_dairy)} layer={Boolean(farm.has_layer)} />
+        </FadeIn>
+
+        {!webHidden && (
+        <Card mode="outlined" style={styles.coming} testID="web-card">
+          <Card.Title
+            title={t("home.comingTitle")}
+            titleVariant="titleMedium"
+            left={(p) => <Icon {...p} source="monitor-cellphone" color={theme.colors.primary} />}
+            right={(p) => (
+              <IconButton
+                {...p}
+                icon="close"
+                accessibilityLabel={t("home.hideCard")}
+                onPress={() => {
+                  setItem(KEYS.webCardHidden, "1");
+                  setWebHidden(true);
+                }}
+                testID="web-card-hide"
+              />
+            )}
+          />
           <Card.Content>
             <Text variant="bodyMedium" style={{ color: theme.colors.onSurfaceVariant }}>
               {t("home.comingBody")}
@@ -162,6 +209,7 @@ export default function Home() {
             </Button>
           </Card.Actions>
         </Card>
+        )}
       </View>
     </ScrollView>
   );
@@ -180,14 +228,15 @@ function summarize(animals: Animal[] | null, flocks: Flock[] | null, today: Toda
 }
 
 const styles = StyleSheet.create({
-  content: { paddingHorizontal: 20, paddingBottom: 32 },
-  inner: { width: "100%", maxWidth: 720, alignSelf: "center" },
-  chips: { flexDirection: "row", gap: 8, marginTop: 12, flexWrap: "wrap" },
+  content: { paddingBottom: 32 },
+  inner: { width: "100%", maxWidth: 760, alignSelf: "center", paddingHorizontal: 20 },
+  section: { marginTop: 20 },
   sync: { marginTop: 16 },
   grid: { flexDirection: "row", flexWrap: "wrap", gap: 12, marginTop: 20 },
-  stat: { flexGrow: 1, flexBasis: "46%", borderRadius: 20 },
-  statBody: { gap: 6 },
+  stat: { flexGrow: 1, flexBasis: "46%" },
+  statCard: { borderRadius: RADIUS.lg },
+  statBody: { gap: 4 },
   statIcon: { width: 40, height: 40, borderRadius: 20, alignItems: "center", justifyContent: "center", marginBottom: 4 },
   statValue: { fontVariant: ["tabular-nums"] },
-  coming: { marginTop: 20, borderRadius: 20 },
+  coming: { marginTop: 20, borderRadius: RADIUS.lg },
 });

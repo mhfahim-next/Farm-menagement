@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { localePath } from "@/lib/i18n/paths";
+import { redirectTo } from "@/lib/redirect";
 import { validPromoUrl } from "@/lib/promos";
 import { createPublicClient } from "@/lib/supabase/public";
 
@@ -18,7 +19,8 @@ export async function GET(request: NextRequest, { params }: RouteContext<"/api/p
     const { data } = await createPublicClient().rpc("record_promo_click", { p_id: id });
     if (typeof data === "string" && validPromoUrl(data)) target = data.startsWith("/") ? localePath(data, bn ? "bn" : "en") : data;
   }
-  const res = NextResponse.redirect(new URL(target, request.url), 302);
+  // Own pages: a relative address (see redirectTo); other sites: their full link.
+  const res = target.startsWith("/") ? redirectTo(target, 302) : NextResponse.redirect(target, 302);
   res.headers.set("Cache-Control", "no-store");
   res.headers.set("X-Robots-Tag", "noindex, nofollow");
   return res;

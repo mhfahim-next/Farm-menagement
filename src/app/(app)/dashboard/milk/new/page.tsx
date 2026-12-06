@@ -4,7 +4,7 @@ import { ActionForm } from "@/components/action-form";
 import { AutoLoad } from "@/components/auto-load";
 import { ButtonLink, Card, EmptyState, Field, Input, PageHeader, Table, Td } from "@/components/ui";
 import { requireRole, STAFF } from "@/lib/auth";
-import { milkingCategories } from "@/lib/cattle";
+import { MILK_MAX_FAT, MILK_MAX_LITRES, milkingCategories } from "@/lib/cattle";
 import { today } from "@/lib/format";
 import { getI18n } from "@/lib/i18n/server";
 import { saveMilkSession } from "../actions";
@@ -79,6 +79,7 @@ export default async function NewMilkPage({ searchParams }: PageProps<"/dashboar
                           type="number"
                           inputMode="decimal"
                           min="0"
+                          max={MILK_MAX_LITRES}
                           step="0.01"
                           defaultValue={r?.quantity_liters ?? ""}
                           className="w-28"
@@ -90,7 +91,7 @@ export default async function NewMilkPage({ searchParams }: PageProps<"/dashboar
                           type="number"
                           inputMode="decimal"
                           min="0"
-                          max="15"
+                          max={MILK_MAX_FAT}
                           step="0.01"
                           defaultValue={r?.fat_percent ?? ""}
                           className="w-24"

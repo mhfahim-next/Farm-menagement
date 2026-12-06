@@ -29,7 +29,23 @@ export type BlogPost = {
   reviewer_credentials?: string | null;
   reviewed_on?: string | null;
   sources?: BlogSource[];
+  /** The verified doctor who wrote it (null for the team's own articles). */
+  submitted_by?: string | null;
+  /** A doctor's unpublished article: still a draft, waiting for review, or sent back with a note. */
+  review_status?: "draft" | "pending" | "rejected" | null;
+  review_note?: string | null;
+  submitted_at?: string | null;
 };
+
+export type ReviewState = "published" | "draft" | "pending" | "rejected";
+
+/** Where a doctor's article stands. */
+export function reviewState(post: Pick<BlogPost, "published" | "review_status">): ReviewState {
+  if (post.published) return "published";
+  return post.review_status ?? "draft";
+}
+
+export const REVIEW_TONE = { published: "green", draft: "default", pending: "blue", rejected: "amber" } as const;
 
 export type BlogSource = { title_en?: string | null; title_bn?: string | null; url: string };
 

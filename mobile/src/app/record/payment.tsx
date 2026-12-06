@@ -11,6 +11,7 @@ import { usePrefs } from "@/lib/prefs";
 import { PAY_METHODS, paymentEntry, uuid } from "@/lib/records";
 import { useSession } from "@/lib/session";
 import { useToast } from "@/lib/toast";
+import { inputRadius } from "@/lib/theme";
 
 /** Money received from a buyer against what they owe. */
 export default function Payment() {
@@ -77,7 +78,7 @@ export default function Payment() {
       <Label>{t("sale.method")}</Label>
       <ChoiceChips options={PAY_METHODS.map((m) => ({ value: m, label: t(`pay.${m}`) }))} value={method} onChange={setMethod} testID="method" />
       <DateField value={date} onChange={setDate} />
-      <TextInput mode="outlined" label={t("rec.notes")} value={notes} onChangeText={setNotes} />
+      <TextInput outlineStyle={inputRadius} mode="outlined" label={t("rec.notes")} value={notes} onChangeText={setNotes} />
     </FormScreen>
   );
 }

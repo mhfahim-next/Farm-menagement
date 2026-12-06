@@ -10,6 +10,7 @@ import { daysLeft } from "@/lib/records";
 import { useSession } from "@/lib/session";
 import { useRemove } from "@/lib/outbox";
 import { useToast } from "@/lib/toast";
+import { usePull } from "@/components/pull";
 
 /** One stock item: on hand, average cost, days left, and its purchases, uses and counts. */
 export default function StockItemPage() {
@@ -24,6 +25,7 @@ export default function StockItemPage() {
   const remove = useRemove();
   const { reload: reloadStock } = stock;
   const { reload: reloadMoves } = moves;
+  const pull = usePull(() => Promise.all([reloadStock(), reloadMoves()]));
   const reload = useCallback(() => {
     reloadStock();
     reloadMoves();
@@ -42,7 +44,7 @@ export default function StockItemPage() {
         <Appbar.Content title={item?.name ?? ""} />
         {item && staff ? <Appbar.Action icon="pencil-outline" onPress={() => router.push({ pathname: "/record/stock-item", params: { id } })} accessibilityLabel={t("rec.edit")} testID="stock-edit" /> : null}
       </Appbar.Header>
-      <ScrollView contentContainerStyle={styles.content}>
+      <ScrollView refreshControl={pull} contentContainerStyle={styles.content}>
         <View style={styles.inner}>
           {item && (
             <>
@@ -70,7 +72,7 @@ export default function StockItemPage() {
                   </Button>
                 </View>
               )}
-              <Card mode="outlined" style={styles.card}>
+              <Card mode="contained" style={[styles.card, { backgroundColor: theme.colors.elevation.level1 }]}>
                 <Card.Title title={t("stock.history")} titleVariant="titleMedium" />
                 {(moves.data ?? []).length === 0 ? (
                   <Card.Content>

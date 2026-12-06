@@ -115,10 +115,12 @@ export function digestEmail(p: { heading: string; intro: string; sections: Diges
     )
     .join("");
   const home = new URL("/dashboard/notifications", SITE_URL).toString();
+  // A PNG on the site itself, the same icon as the sign-up emails (mail apps don't show SVG).
+  const logo = new URL("/icons/icon-192.png", SITE_URL).toString();
   const html = `<!doctype html><html lang="${p.lang}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head>
 <body style="margin:0;background:#f5f5f4;font-family:system-ui,-apple-system,'Segoe UI',sans-serif">
 <div style="max-width:560px;margin:0 auto;padding:24px 16px">
-<div style="background:#047857;color:#fff;border-radius:14px 14px 0 0;padding:20px 24px"><strong style="font-size:18px">FarmFlows</strong>
+<div style="background:#047857;color:#fff;border-radius:14px 14px 0 0;padding:20px 24px"><img src="${logo}" width="32" height="32" alt="FarmFlows" style="vertical-align:middle;border-radius:8px;border:0" /><strong style="font-size:18px;vertical-align:middle;margin-left:10px">FarmFlows</strong>
 <p style="margin:6px 0 0;font-size:20px;font-weight:700">${esc(p.heading)}</p></div>
 <div style="background:#fff;border-radius:0 0 14px 14px;padding:8px 24px 24px">
 <p style="color:#57534e;line-height:1.5">${esc(p.intro)}</p>${blocks}

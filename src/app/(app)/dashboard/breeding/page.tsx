@@ -58,7 +58,7 @@ export default async function BreedingPage() {
       />
 
       <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
-        <StatCard label={t("breeding.pregnant")} value={f.number(count("pregnant"))} tone="good" />
+        <StatCard label={t("breeding.pregnant")} value={f.number(count("pregnant"))} tone="good" href="/dashboard/pregnancy" />
         <StatCard label={t("breeding.inseminatedWaiting")} value={f.number(count("inseminated"))} />
         <StatCard label={t("breeding.open")} value={f.number(count("open"))} />
         <StatCard label={t("breeding.needAttention")} value={f.number(attention.length)} tone={attention.length ? "bad" : "default"} />

@@ -11,6 +11,7 @@ import { usePrefs } from "@/lib/prefs";
 import { buyerEntry, uuid } from "@/lib/records";
 import { useSession } from "@/lib/session";
 import { useToast } from "@/lib/toast";
+import { inputRadius } from "@/lib/theme";
 
 /** A new buyer (a sweet shop, a milk collector, a trader…). Works offline too. */
 export default function NewBuyer() {
@@ -61,8 +62,8 @@ export default function NewBuyer() {
         </>
       }
     >
-      <TextInput mode="outlined" label={t("sale.buyerName")} value={name} onChangeText={setName} testID="buyer-name" />
-      <TextInput mode="outlined" label={t("sale.phone")} value={phone} onChangeText={setPhone} keyboardType="phone-pad" testID="buyer-phone" />
+      <TextInput outlineStyle={inputRadius} mode="outlined" label={t("sale.buyerName")} value={name} onChangeText={setName} testID="buyer-name" />
+      <TextInput outlineStyle={inputRadius} mode="outlined" label={t("sale.phone")} value={phone} onChangeText={setPhone} keyboardType="phone-pad" testID="buyer-phone" />
       {farm?.has_dairy && <NumberField label={t("sale.milkRate")} value={milkRate} onChange={setMilkRate} testID="buyer-milk-rate" />}
       {farm?.has_layer && <NumberField label={t("sale.eggRate")} value={eggRate} onChange={setEggRate} testID="buyer-egg-rate" />}
     </FormScreen>

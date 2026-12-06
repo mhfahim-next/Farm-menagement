@@ -3,9 +3,10 @@
 import { useCached } from "./cache";
 import { siteLink } from "./env";
 import type { Locale } from "./i18n/core";
+import type { AppReminder } from "./reminders-core";
 import { supabase } from "./supabase";
 
-export type AppReminder = { key: string; kind: string; tone: "red" | "amber" | "blue"; days: number; href: string; title: string; when: string };
+export { groupReminders, type AppReminder } from "./reminders-core";
 
 export async function fetchReminders(farmId: string, locale: Locale): Promise<{ open: AppReminder[]; done: number }> {
   const { data } = await supabase.auth.getSession();

@@ -10,6 +10,7 @@ import { useOnline } from "@/lib/net";
 import { usePrefs } from "@/lib/prefs";
 import { useSession } from "@/lib/session";
 import { useToast } from "@/lib/toast";
+import { inputRadius } from "@/lib/theme";
 
 /** One question with its answers: helpful, best answer (asker), report, answer with photos, delete own posts. */
 export default function QuestionScreen() {
@@ -171,10 +172,10 @@ export default function QuestionScreen() {
               ) : !uid ? (
                 <Text>{t("community.loginToAnswer")}</Text>
               ) : (
-                <Card mode="outlined" style={styles.card}>
+                <Card mode="contained" style={[styles.card, { backgroundColor: theme.colors.elevation.level1 }]}>
                   <Card.Title title={t("community.yourAnswer")} titleVariant="titleSmall" />
                   <Card.Content style={{ gap: 10 }}>
-                    <TextInput mode="outlined" multiline numberOfLines={4} label={t("community.fieldAnswer")} value={body} onChangeText={setBody} maxLength={10000} testID="cm-answer-body" />
+                    <TextInput outlineStyle={inputRadius} mode="outlined" multiline numberOfLines={4} label={t("community.fieldAnswer")} value={body} onChangeText={setBody} maxLength={10000} testID="cm-answer-body" />
                     <Text variant="bodySmall" style={{ color: theme.colors.onSurfaceVariant }}>
                       {t("community.answerHint")}
                     </Text>

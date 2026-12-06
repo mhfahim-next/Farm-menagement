@@ -3,7 +3,7 @@ import Link from "@/components/local-link";
 import { notFound } from "next/navigation";
 import { ClickRow } from "@/components/click-row";
 import { ConfirmForm } from "@/components/confirm-form";
-import { Badge, ButtonLink, Card, EmptyState, PageHeader, Select, StatCard, Table, Td } from "@/components/ui";
+import { Badge, ButtonLink, Card, EmptyState, PageHeader, StatCard, Table, Td } from "@/components/ui";
 import { requireFarm } from "@/lib/auth";
 import { today } from "@/lib/format";
 import { dueItems, dueLabel } from "@/lib/health";
@@ -43,9 +43,12 @@ export default async function HealthPage({ searchParams }: PageProps<"/dashboard
     .limit(80);
   if (typeFilter) historyQuery = historyQuery.eq("record_type", typeFilter);
 
+  let scheduleQuery = supabase.from("health_records").select("*").eq("farm_id", farm.id).not("next_due_date", "is", null);
+  if (typeFilter) scheduleQuery = scheduleQuery.eq("record_type", typeFilter);
+
   const [cattleRes, scheduleRes, historyRes] = await Promise.all([
     supabase.from("cattle").select("id, tag_number, name, category, status").eq("farm_id", farm.id).is("deleted_at", null).order("tag_number"),
-    supabase.from("health_records").select("*").eq("farm_id", farm.id).not("next_due_date", "is", null),
+    scheduleQuery,
     historyQuery,
   ]);
 
@@ -69,8 +72,30 @@ export default async function HealthPage({ searchParams }: PageProps<"/dashboard
       <PageHeader
         title={t("health.title")}
         description={t("health.desc")}
-        action={<ButtonLink href="/dashboard/health/new">+ {t("health.recordTitle")}</ButtonLink>}
+        action={
+          <ButtonLink href={typeFilter ? `/dashboard/health/new?type=${typeFilter}` : "/dashboard/health/new"}>
+            + {typeFilter ? t("health.addType", { type: o("health_type", typeFilter) }) : t("health.recordTitle")}
+          </ButtonLink>
+        }
       />
+
+      <nav aria-label={t("common.type")} className="-mx-4 mb-4 overflow-x-auto px-4 sm:mx-0 sm:px-0" data-testid="health-tabs">
+        <div className="flex w-max gap-1 rounded-xl bg-stone-100 p-1">
+          {[{ value: "", label: t("health.allTypes") }, ...typeOptions].map((tab) => {
+            const active = (typeFilter ?? "") === tab.value;
+            return (
+              <Link
+                key={tab.value || "all"}
+                href={tab.value ? `/dashboard/health?type=${tab.value}` : "/dashboard/health"}
+                aria-current={active ? "page" : undefined}
+                className={`whitespace-nowrap rounded-lg px-3 py-1.5 text-sm font-medium ${active ? "bg-white text-emerald-800 shadow-sm" : "text-stone-600 hover:text-stone-900"}`}
+              >
+                {tab.label}
+              </Link>
+            );
+          })}
+        </div>
+      </nav>
 
       <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-3">
         <StatCard label={t("health.overdue")} value={f.number(overdue.length)} tone={overdue.length ? "bad" : "good"} hint={t("health.overdueHint")} />
@@ -109,20 +134,7 @@ export default async function HealthPage({ searchParams }: PageProps<"/dashboard
             )}
           </Card>
 
-          <Card
-            title={t("health.historyTitle")}
-            action={
-              <form className="flex gap-2">
-                <Select
-                  name="type"
-                  defaultValue={typeFilter ?? ""}
-                  className="w-auto"
-                  options={[{ value: "", label: t("health.allTypes") }, ...typeOptions]}
-                />
-                <button className="rounded-lg border border-stone-300 px-3 text-sm hover:bg-stone-50">{t("common.filter")}</button>
-              </form>
-            }
-          >
+          <Card title={typeFilter ? `${t("health.historyTitle")} · ${o("health_type", typeFilter)}` : t("health.historyTitle")}>
             {history.length === 0 ? (
               <EmptyState title={t("health.noRecords")} />
             ) : (

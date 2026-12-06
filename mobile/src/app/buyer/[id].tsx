@@ -12,6 +12,7 @@ import { sharePdf } from "@/lib/share";
 import { useToast } from "@/lib/toast";
 import { usePrefs } from "@/lib/prefs";
 import { useSession } from "@/lib/session";
+import { usePull } from "@/components/pull";
 
 /** One buyer: what they owe and their sales and payments, newest first. */
 export default function BuyerPage() {
@@ -25,6 +26,7 @@ export default function BuyerPage() {
   const history = useCached(farm && id ? `buyer.${id}` : null, () => fetchSales(farm!.id, id));
   const { reload: reloadBuyers } = buyers;
   const { reload: reloadHistory } = history;
+  const pull = usePull(() => Promise.all([reloadBuyers(), reloadHistory()]));
   useFocusEffect(
     useCallback(() => {
       reloadBuyers();
@@ -70,7 +72,7 @@ export default function BuyerPage() {
         <Appbar.Action icon="file-document-outline" onPress={() => router.push({ pathname: "/bill/[id]", params: { id } })} accessibilityLabel={t("bill.title")} testID="buyer-bill" />
         {b?.phone ? <Appbar.Action icon="phone" onPress={() => Linking.openURL(`tel:${b.phone}`)} accessibilityLabel={t("sale.call")} /> : null}
       </Appbar.Header>
-      <ScrollView contentContainerStyle={styles.content}>
+      <ScrollView refreshControl={pull} contentContainerStyle={styles.content}>
         <View style={styles.inner}>
           {(buyers.offline || history.offline) && <OfflineNote />}
           {b && (

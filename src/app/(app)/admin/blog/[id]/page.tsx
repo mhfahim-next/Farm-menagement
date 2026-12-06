@@ -7,7 +7,8 @@ import { Card, Field, Input, PageHeader, Textarea } from "@/components/ui";
 import { requireSuperAdmin } from "@/lib/auth";
 import type { BlogCategory, BlogImage, BlogPost, BlogTag } from "@/lib/blog";
 import { getI18n } from "@/lib/i18n/server";
-import { saveBlogCredits, updateBlogPost } from "../actions";
+import { approveBlogPost, saveBlogCredits, sendBackBlogPost, updateBlogPost } from "../actions";
+import { ConfirmForm } from "@/components/confirm-form";
 import { DateInput } from "@/components/date-input";
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -41,6 +42,19 @@ export default async function EditBlogPostPage({ params }: PageProps<"/admin/blo
           </span>
         }
       />
+      {post.review_status === "pending" && (
+        <Card className="mb-6 max-w-3xl border-sky-200 bg-sky-50" title={t("admin.blog.reviewTitle")} description={t("admin.blog.reviewDesc", { name: post.author_name ?? "—" })}>
+          <div className="grid gap-4" data-testid="blog-review">
+            <ConfirmForm action={approveBlogPost} fields={{ id: post.id }} label={t("admin.blog.approve")} variant="primary" />
+            <ActionForm action={sendBackBlogPost} submitLabel={t("admin.blog.sendBack")} submitVariant="secondary">
+              <input type="hidden" name="id" value={post.id} />
+              <Field label={t("admin.blog.noteLabel")} hint={t("admin.blog.noteHint")}>
+                <Textarea name="note" rows={3} maxLength={1000} required />
+              </Field>
+            </ActionForm>
+          </div>
+        </Card>
+      )}
       <Card className="max-w-3xl">
         <BlogForm
           action={updateBlogPost}

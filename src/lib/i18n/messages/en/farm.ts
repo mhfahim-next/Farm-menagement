@@ -132,6 +132,8 @@ export const farm = {
   "milk.colTotal": "Total",
   "milk.chooseDateSession": "Choose a date and session.",
   "milk.litresPositive": "Litres must be a positive number.",
+  "milk.litresMax": "Litres for one milking can be at most {n}. Check for an extra digit.",
+  "milk.fatRange": "Fat % must be between 0 and {n}.",
   "milk.enterOne": "Enter litres for at least one cow.",
   "milk.saved": "Saved {n} cows · {l} L.",
   "milk.saved_one": "Saved {n} cow · {l} L.",

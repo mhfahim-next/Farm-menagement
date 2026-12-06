@@ -131,6 +131,8 @@ export const farm: Record<keyof typeof en, string> = {
   "milk.colTotal": "মোট",
   "milk.chooseDateSession": "তারিখ ও সময় বেছে নিন।",
   "milk.litresPositive": "লিটার ধনাত্মক সংখ্যা হতে হবে।",
+  "milk.litresMax": "এক বেলায় সর্বোচ্চ {n} লিটার লেখা যায়। কোনো অঙ্ক বেশি পড়ল কিনা দেখুন।",
+  "milk.fatRange": "ফ্যাট % ০ থেকে {n}-এর মধ্যে হতে হবে।",
   "milk.enterOne": "কমপক্ষে একটি গাভীর লিটার লিখুন।",
   "milk.saved": "{n}টি গাভী সংরক্ষিত · {l} লি.",
   "milk.saved_one": "{n}টি গাভী সংরক্ষিত · {l} লি.",

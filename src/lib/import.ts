@@ -40,8 +40,8 @@ export const IMPORT_FIELDS: Record<ImportKind, ImportField[]> = {
     { key: "record_date", label: "import.f.date", type: "date", required: true, aliases: ["date", "তারিখ"], example: "2026-10-01" },
     { key: "tag_number", label: "import.f.tag", type: "text", required: true, aliases: ["tag", "tag no", "cow", "ট্যাগ", "গাভী"], example: "C-101" },
     { key: "session", label: "import.f.session", type: "option", list: "milk_session", required: true, aliases: ["session", "time", "shift", "সময়", "বেলা"], example: "morning" },
-    { key: "quantity_liters", label: "import.f.litres", type: "number", required: true, min: 0, max: 100, aliases: ["litres", "liters", "litre", "liter", "milk", "quantity", "লিটার", "দুধ"], example: "8.5" },
-    { key: "fat_percent", label: "import.f.fat", type: "number", min: 0, max: 15, aliases: ["fat", "fat %", "ফ্যাট"], example: "4.2" },
+    { key: "quantity_liters", label: "import.f.litres", type: "number", required: true, min: 0, max: 100 /* MILK_MAX_LITRES in cattle.ts */, aliases: ["litres", "liters", "litre", "liter", "milk", "quantity", "লিটার", "দুধ"], example: "8.5" },
+    { key: "fat_percent", label: "import.f.fat", type: "number", min: 0, max: 15 /* MILK_MAX_FAT */, aliases: ["fat", "fat %", "ফ্যাট"], example: "4.2" },
   ],
   flock: [
     { key: "log_date", label: "import.f.date", type: "date", required: true, aliases: ["date", "তারিখ"], example: "2026-10-01" },

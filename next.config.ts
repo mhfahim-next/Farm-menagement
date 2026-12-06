@@ -4,6 +4,9 @@ import { securityHeaders } from "./src/lib/security-headers";
 
 const nextConfig: NextConfig = {
   poweredByHeader: false,
+  // Self-hosting (cPanel, VPS): `npm run build:standalone` sets STANDALONE=1 and gets a
+  // `.next/standalone` folder with its own server.js. Vercel builds are unchanged.
+  output: process.env.STANDALONE === "1" ? "standalone" : undefined,
   images: { formats: ["image/avif", "image/webp"] },
   experimental: {
     // Import only the parts of these libraries a page actually uses.

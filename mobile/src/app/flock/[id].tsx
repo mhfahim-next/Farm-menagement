@@ -15,6 +15,7 @@ import { flockWeeks, layerStats } from "@/lib/records";
 import { useSession } from "@/lib/session";
 import { useOutbox, useRemove } from "@/lib/outbox";
 import { useToast } from "@/lib/toast";
+import { usePull } from "@/components/pull";
 
 /** One flock or batch: how it is doing, its last days, its vaccines, and closing it. */
 export default function FlockPage() {
@@ -28,6 +29,7 @@ export default function FlockPage() {
   const remove = useRemove();
   const { save } = useOutbox();
   const { data, offline, error, reload } = useCached(id ? `flock.${id}` : null, () => fetchFlockDetail(id));
+  const pull = usePull(reload);
   useFocusEffect(
     useCallback(() => {
       reload();
@@ -112,7 +114,7 @@ export default function FlockPage() {
           </Menu>
         ) : null}
       </Appbar.Header>
-      <ScrollView contentContainerStyle={styles.content}>
+      <ScrollView refreshControl={pull} contentContainerStyle={styles.content}>
         <View style={styles.inner}>
           {offline && <OfflineNote />}
           {error && !f && <FormError message={t("common.error")} detail={error} />}
@@ -141,7 +143,7 @@ export default function FlockPage() {
                   )}
                 </View>
               )}
-              <Card mode="outlined" style={styles.card}>
+              <Card mode="contained" style={[styles.card, { backgroundColor: theme.colors.elevation.level1 }]}>
                 <Card.Title title={t("flock.lastDays")} titleVariant="titleMedium" />
                 {data.logs.length === 0 ? (
                   <Card.Content>
@@ -166,7 +168,7 @@ export default function FlockPage() {
                     ))
                 )}
               </Card>
-              <Card mode="outlined" style={styles.card}>
+              <Card mode="contained" style={[styles.card, { backgroundColor: theme.colors.elevation.level1 }]}>
                 <Card.Title title={t("animal.health")} titleVariant="titleMedium" />
                 {data.health.length === 0 ? (
                   <Card.Content>

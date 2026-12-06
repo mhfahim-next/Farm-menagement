@@ -11,6 +11,7 @@ import { useOutbox } from "@/lib/outbox";
 import { staffPayEntry, uuid } from "@/lib/records";
 import { useSession } from "@/lib/session";
 import { useToast } from "@/lib/toast";
+import { inputRadius } from "@/lib/theme";
 
 /** Salary, an advance or a bonus paid to a worker for a month. It goes into the farm's expenses. */
 export default function StaffPayForm() {
@@ -75,7 +76,7 @@ export default function StaffPayForm() {
       />
       <NumberField label={t("sale.amount")} value={amount} onChange={setAmount} testID="pay-amount" />
       <DateField label={t("staff.paidOn")} value={paidOn} onChange={setPaidOn} />
-      <TextInput mode="outlined" label={t("rec.notes")} value={note} onChangeText={setNote} testID="pay-note" />
+      <TextInput outlineStyle={inputRadius} mode="outlined" label={t("rec.notes")} value={note} onChangeText={setNote} testID="pay-note" />
     </FormScreen>
   );
 }

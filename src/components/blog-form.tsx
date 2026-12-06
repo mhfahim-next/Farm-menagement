@@ -4,20 +4,10 @@ import { useRef, useState } from "react";
 import type { ActionState } from "@/lib/types";
 import { pickLang, slugify, type BlogCategory, type BlogImage, type BlogPost, type BlogTag } from "@/lib/blog";
 import { ActionForm } from "./action-form";
-import { BlogImageUpload, BlogThumb, imageMarkdown } from "./blog-media";
+import { BlogEditor, type BlogEditorHandle } from "./blog-editor";
+import { BlogImageUpload, BlogThumb } from "./blog-media";
 import { useI18n } from "./i18n-provider";
 import { Button, Field, Input, Select, Textarea } from "./ui";
-
-/** Puts text at the cursor of a textarea (on its own lines). */
-function insertAtCursor(el: HTMLTextAreaElement | null, text: string) {
-  if (!el) return;
-  const start = el.selectionStart ?? el.value.length;
-  const end = el.selectionEnd ?? start;
-  const before = el.value.slice(0, start);
-  const block = `${before && !before.endsWith("\n\n") ? (before.endsWith("\n") ? "\n" : "\n\n") : ""}${text}\n\n`;
-  el.focus();
-  el.setRangeText(block, start, end, "end");
-}
 
 /** Create / edit a blog post (both languages; at least one must be complete). */
 export function BlogForm({
@@ -27,6 +17,8 @@ export function BlogForm({
   categories,
   tags,
   images: initialImages,
+  mode = "admin",
+  submitLabel,
 }: {
   action: (state: ActionState, formData: FormData) => Promise<ActionState>;
   post?: BlogPost;
@@ -34,6 +26,9 @@ export function BlogForm({
   categories: BlogCategory[];
   tags: BlogTag[];
   images: BlogImage[];
+  /** "doctor": a verified doctor's own article (no address, tags or publish box; sent for review instead). */
+  mode?: "admin" | "doctor";
+  submitLabel?: string;
 }) {
   const { t, locale } = useI18n();
   const [slug, setSlug] = useState(post?.slug ?? "");
@@ -41,12 +36,12 @@ export function BlogForm({
   const [images, setImages] = useState(initialImages);
   const [coverId, setCoverId] = useState(post?.cover_image_id ?? "");
   const [showUpload, setShowUpload] = useState(false);
-  const bodyBn = useRef<HTMLTextAreaElement>(null);
-  const bodyEn = useRef<HTMLTextAreaElement>(null);
+  const bodyBn = useRef<BlogEditorHandle>(null);
+  const bodyEn = useRef<BlogEditorHandle>(null);
   const cover = images.find((i) => i.id === coverId) ?? null;
 
   return (
-    <ActionForm action={action} submitLabel={post ? t("admin.blog.save") : t("admin.blog.create")}>
+    <ActionForm action={action} submitLabel={submitLabel ?? (post ? t("admin.blog.save") : t("admin.blog.create"))}>
       {post && <input type="hidden" name="id" value={post.id} />}
 
       <fieldset className="grid gap-3 rounded-lg border border-stone-200 p-3 sm:p-4">
@@ -57,9 +52,10 @@ export function BlogForm({
         <Field label={t("admin.blog.fieldSummary")}>
           <Textarea name="summary_bn" rows={2} defaultValue={post?.summary_bn ?? ""} maxLength={500} />
         </Field>
-        <Field label={t("admin.blog.fieldBody")}>
-          <Textarea ref={bodyBn} name="body_bn" rows={18} defaultValue={post?.body_bn ?? ""} className="font-mono text-sm sm:text-sm" />
-        </Field>
+        <div className="flex flex-col gap-1.5">
+          <span className="text-sm font-medium text-stone-700">{t("admin.blog.fieldBody")}</span>
+          <BlogEditor ref={bodyBn} name="body_bn" defaultValue={post?.body_bn ?? ""} lang="bn" images={images} />
+        </div>
       </fieldset>
 
       <fieldset className="grid gap-3 rounded-lg border border-stone-200 p-3 sm:p-4">
@@ -77,9 +73,10 @@ export function BlogForm({
         <Field label={t("admin.blog.fieldSummary")}>
           <Textarea name="summary_en" rows={2} defaultValue={post?.summary_en ?? ""} maxLength={500} />
         </Field>
-        <Field label={t("admin.blog.fieldBody")}>
-          <Textarea ref={bodyEn} name="body_en" rows={18} defaultValue={post?.body_en ?? ""} className="font-mono text-sm sm:text-sm" />
-        </Field>
+        <div className="flex flex-col gap-1.5">
+          <span className="text-sm font-medium text-stone-700">{t("admin.blog.fieldBody")}</span>
+          <BlogEditor ref={bodyEn} name="body_en" defaultValue={post?.body_en ?? ""} lang="en" images={images} />
+        </div>
       </fieldset>
 
       <fieldset className="grid gap-3 rounded-lg border border-stone-200 p-3 sm:p-4">
@@ -113,10 +110,10 @@ export function BlogForm({
                   <button type="button" className="text-emerald-700 hover:underline" onClick={() => setCoverId(img.id)}>
                     {t("admin.blog.setCover")}
                   </button>
-                  <button type="button" className="text-stone-700 hover:underline" onClick={() => insertAtCursor(bodyBn.current, imageMarkdown(img, "bn"))}>
+                  <button type="button" className="text-stone-700 hover:underline" onClick={() => bodyBn.current?.insertImage(img)}>
                     + {t("admin.blog.insertBn")}
                   </button>
-                  <button type="button" className="text-stone-700 hover:underline" onClick={() => insertAtCursor(bodyEn.current, imageMarkdown(img, "en"))}>
+                  <button type="button" className="text-stone-700 hover:underline" onClick={() => bodyEn.current?.insertImage(img)}>
                     + {t("admin.blog.insertEn")}
                   </button>
                 </div>
@@ -151,47 +148,56 @@ export function BlogForm({
             ]}
           />
         </Field>
-        <Field label={t("admin.blog.newTags")} hint={t("admin.blog.newTagsHint")}>
-          <Input name="new_tags" maxLength={300} placeholder="dairy, mastitis" />
-        </Field>
+        {mode === "admin" && (
+          <Field label={t("admin.blog.newTags")} hint={t("admin.blog.newTagsHint")}>
+            <Input name="new_tags" maxLength={300} placeholder="dairy, mastitis" />
+          </Field>
+        )}
       </div>
-      {tags.length > 0 && (
-        <fieldset>
-          <legend className="mb-1.5 text-sm font-medium text-stone-700">{t("admin.blog.tags")}</legend>
-          <div className="flex flex-wrap gap-2">
-            {tags.map((tag) => (
-              <label key={tag.id} className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-stone-300 px-3 py-1 text-sm has-[:checked]:border-emerald-600 has-[:checked]:bg-emerald-50 has-[:checked]:text-emerald-800">
-                <input type="checkbox" name="tag_ids" value={tag.id} defaultChecked={postTagIds.includes(tag.id)} className="accent-emerald-700" />
-                {pickLang(tag, "name", locale)}
-              </label>
-            ))}
-          </div>
-        </fieldset>
+      {mode === "admin" ? (
+        <>
+          {tags.length > 0 && (
+            <fieldset>
+              <legend className="mb-1.5 text-sm font-medium text-stone-700">{t("admin.blog.tags")}</legend>
+              <div className="flex flex-wrap gap-2">
+                {tags.map((tag) => (
+                  <label key={tag.id} className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-stone-300 px-3 py-1 text-sm has-[:checked]:border-emerald-600 has-[:checked]:bg-emerald-50 has-[:checked]:text-emerald-800">
+                    <input type="checkbox" name="tag_ids" value={tag.id} defaultChecked={postTagIds.includes(tag.id)} className="accent-emerald-700" />
+                    {pickLang(tag, "name", locale)}
+                  </label>
+                ))}
+              </div>
+            </fieldset>
+          )}
+
+          <Field label={t("admin.blog.slug")} hint={t("admin.blog.slugHint")}>
+            <Input
+              name="slug"
+              value={slug}
+              required
+              maxLength={80}
+              pattern="[a-z0-9]+(-[a-z0-9]+)*"
+              onChange={(e) => {
+                setSlugTouched(true);
+                setSlug(e.target.value.toLowerCase());
+              }}
+            />
+          </Field>
+
+          <label className="flex items-center gap-2 text-sm">
+            <input type="checkbox" name="published" defaultChecked={post?.published ?? false} className="accent-emerald-700" />
+            {t("admin.blog.published")}
+          </label>
+        </>
+      ) : (
+        <label className="flex items-start gap-2 rounded-lg bg-emerald-50 px-3 py-2.5 text-sm text-emerald-900">
+          <input type="checkbox" name="submit" defaultChecked className="mt-0.5 accent-emerald-700" />
+          <span>
+            <span className="font-medium">{t("doctor.blog.sendForReview")}</span>
+            <span className="block text-xs text-emerald-800">{t("doctor.blog.sendForReviewHint")}</span>
+          </span>
+        </label>
       )}
-
-      <Field label={t("admin.blog.slug")} hint={t("admin.blog.slugHint")}>
-        <Input
-          name="slug"
-          value={slug}
-          required
-          maxLength={80}
-          pattern="[a-z0-9]+(-[a-z0-9]+)*"
-          onChange={(e) => {
-            setSlugTouched(true);
-            setSlug(e.target.value.toLowerCase());
-          }}
-        />
-      </Field>
-
-      <label className="flex items-center gap-2 text-sm">
-        <input type="checkbox" name="published" defaultChecked={post?.published ?? false} className="accent-emerald-700" />
-        {t("admin.blog.published")}
-      </label>
-
-      <details className="rounded-lg bg-stone-50 px-4 py-3 text-sm text-stone-600">
-        <summary className="cursor-pointer font-medium text-stone-700">{t("admin.blog.helpTitle")}</summary>
-        <pre className="mt-2 whitespace-pre-wrap font-mono text-xs leading-6">{t("admin.blog.helpBody")}</pre>
-      </details>
     </ActionForm>
   );
 }

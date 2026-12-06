@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Button, Dialog, IconButton, Menu, Portal, Text } from "react-native-paper";
+import { Button, Dialog, IconButton, Menu, Portal, Text, useTheme } from "react-native-paper";
 import { usePrefs } from "@/lib/prefs";
 
 export type MenuExtra = { icon: string; title: string; onPress: () => void; testID?: string };
@@ -7,6 +7,7 @@ export type MenuExtra = { icon: string; title: string; onPress: () => void; test
 /** "⋮" on a saved record: Edit and/or Delete (with a confirmation), plus any extra actions. */
 export function RecordMenu({ onEdit, onDelete, extras, testID }: { onEdit?: () => void; onDelete?: () => Promise<void> | void; extras?: MenuExtra[]; testID?: string }) {
   const { t } = usePrefs();
+  const theme = useTheme();
   const [open, setOpen] = useState(false);
   const [confirm, setConfirm] = useState(false);
   if (!onEdit && !onDelete && !extras?.length) return null;
@@ -57,7 +58,7 @@ export function RecordMenu({ onEdit, onDelete, extras, testID }: { onEdit?: () =
           <Dialog.Actions>
             <Button onPress={() => setConfirm(false)}>{t("common.cancel")}</Button>
             <Button
-              textColor="#b91c1c"
+              textColor={theme.colors.error}
               onPress={async () => {
                 setConfirm(false);
                 await onDelete?.();

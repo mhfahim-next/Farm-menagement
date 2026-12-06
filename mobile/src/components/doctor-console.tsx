@@ -15,6 +15,7 @@ import { overdueCount } from "@/lib/records";
 import { useSession } from "@/lib/session";
 import { supabase } from "@/lib/supabase";
 import { useToast } from "@/lib/toast";
+import { inputRadius } from "@/lib/theme";
 
 type Listing = { doctor_district: string | null; doctor_area: string | null; doctor_listed: boolean; doctor_show_phone: boolean };
 type DoctorData = {
@@ -148,7 +149,7 @@ export function DoctorConsole({ standalone }: { standalone?: boolean }) {
         </View>
 
         {data && farms.length === 0 && (
-          <Card mode="outlined" style={styles.card}>
+          <Card mode="contained" style={[styles.card, { backgroundColor: theme.colors.elevation.level1 }]}>
             <Card.Content style={{ gap: 6 }}>
               <Text variant="titleMedium">{t("doc.emptyTitle")}</Text>
               <Text variant="bodyMedium" style={{ color: theme.colors.onSurfaceVariant }}>
@@ -179,10 +180,10 @@ export function DoctorConsole({ standalone }: { standalone?: boolean }) {
           </Card>
         ))}
 
-        <Card mode="outlined" style={styles.card}>
+        <Card mode="contained" style={[styles.card, { backgroundColor: theme.colors.elevation.level1 }]}>
           <Card.Title title={t("doc.detailsTitle")} titleVariant="titleMedium" />
           <Card.Content style={{ gap: 10 }}>
-            <TextInput mode="outlined" label={t("doc.regNo")} value={reg} onChangeText={setRegNo} maxLength={60} testID="doctor-reg" />
+            <TextInput outlineStyle={inputRadius} mode="outlined" label={t("doc.regNo")} value={reg} onChangeText={setRegNo} maxLength={60} testID="doctor-reg" />
             <Text variant="bodySmall" style={{ color: theme.colors.onSurfaceVariant }}>
               {t("doc.regHint")}
             </Text>
@@ -197,7 +198,7 @@ export function DoctorConsole({ standalone }: { standalone?: boolean }) {
               <>
                 <Label>{t("vets.district")}</Label>
                 <DistrictPicker value={listing.doctor_district ?? ""} onChange={(v) => setEdit((e) => ({ ...e, doctor_district: v || null }))} placeholder={t("vets.chooseDistrict")} testID="doctor-district" />
-                <TextInput mode="outlined" label={t("vets.area")} value={listing.doctor_area ?? ""} onChangeText={(v) => setEdit((e) => ({ ...e, doctor_area: v }))} maxLength={80} testID="doctor-area" />
+                <TextInput outlineStyle={inputRadius} mode="outlined" label={t("vets.area")} value={listing.doctor_area ?? ""} onChangeText={(v) => setEdit((e) => ({ ...e, doctor_area: v }))} maxLength={80} testID="doctor-area" />
                 <View style={styles.switchRow}>
                   <Text variant="bodyMedium" style={styles.flex}>
                     {t("vets.listedLabel")}

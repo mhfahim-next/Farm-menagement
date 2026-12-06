@@ -44,6 +44,7 @@ export const common: Record<keyof typeof en, string> = {
   "nav.milk": "দুধ",
   "nav.health": "স্বাস্থ্য",
   "nav.breeding": "প্রজনন",
+  "nav.pregnancy": "গর্ভ ট্র্যাকার",
   "nav.flocks": "লেয়ার ফ্লক",
   "nav.finance": "আয়-ব্যয়",
   "nav.reports": "রিপোর্ট",

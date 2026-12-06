@@ -38,6 +38,7 @@ import {
   type ToolParams,
   type UnitGroup,
 } from "@/lib/tools";
+import { inputRadius } from "@/lib/theme";
 
 /** A typed number (Bangla digits work); NaN when empty or not a number. */
 const num = (v: string) => parseNumber(v) ?? NaN;
@@ -111,7 +112,7 @@ function WeightTool({ p }: { p: ToolParams["weight"] }) {
   };
   return (
     <>
-      <Card mode="outlined" style={styles.card}>
+      <Card mode="contained" style={[styles.card, { backgroundColor: theme.colors.elevation.level1 }]}>
         <Card.Title title={t("tools.weight.howTitle")} titleVariant="titleSmall" />
         <Card.Content style={{ gap: 4 }}>
           {(["how1", "how2", "how3"] as const).map((k, i) => (
@@ -142,7 +143,7 @@ function WeightTool({ p }: { p: ToolParams["weight"] }) {
         <Empty />
       )}
       {r && active.length > 0 && (
-        <Card mode="outlined" style={styles.card}>
+        <Card mode="contained" style={[styles.card, { backgroundColor: theme.colors.elevation.level1 }]}>
           <Card.Title title={t("tools.saveTo")} subtitle={t("tools.pickAnimal")} titleVariant="titleSmall" />
           <Card.Content style={{ gap: 8 }}>
             <AnimalPicker animals={active} selected={picked} onChange={setPicked} multi={false} describe={describe} />
@@ -160,6 +161,7 @@ function WeightTool({ p }: { p: ToolParams["weight"] }) {
 
 function RationTool({ p }: { p: ToolParams }) {
   const { t, n, money } = usePrefs();
+  const theme = useTheme();
   const [kind, setKind] = useState<"dairy" | "fattening">("dairy");
   const [weight, setWeight] = useState("");
   const [milk, setMilk] = useState("");
@@ -211,7 +213,7 @@ function RationTool({ p }: { p: ToolParams }) {
       ) : (
         <Empty />
       )}
-      <Card mode="outlined" style={styles.card}>
+      <Card mode="contained" style={[styles.card, { backgroundColor: theme.colors.elevation.level1 }]}>
         <Card.Title title={t("tools.ration.mixTitle")} titleVariant="titleSmall" />
         <Card.Content style={{ gap: 8 }}>
           <NumberField label={t("tools.ration.mixKg")} value={mixKg} onChange={setMixKg} testID="mix-kg" />
@@ -221,7 +223,7 @@ function RationTool({ p }: { p: ToolParams }) {
                 <Text variant="bodyMedium">{t(`tools.ing.${row.ingredient}` as MessageKey)}</Text>
                 <Text variant="bodySmall" testID={`mix-${row.ingredient}`}>{`${n(row.pct)}% · ${kg(row.kg)}`}</Text>
               </View>
-              <TextInput
+              <TextInput outlineStyle={inputRadius}
                 mode="outlined"
                 dense
                 keyboardType="decimal-pad"
@@ -288,8 +290,8 @@ function LeastCostTool({ p }: { p: ToolParams["feedPrice"] }) {
       <Checkbox.Item label={t(`tools.feed.${id}` as MessageKey)} status={feeds[id].on ? "checked" : "unchecked"} onPress={() => change(id, { on: !feeds[id].on })} mode="android" position="leading" testID={`lcr-on-${id}`} style={styles.check} />
       {feeds[id].on && (
         <View style={[styles.row, { paddingLeft: 48 }]}>
-          <TextInput mode="outlined" dense keyboardType="decimal-pad" label={t("tools.lcr.price")} value={feeds[id].price} onChangeText={(v) => change(id, { price: v })} style={styles.flex} testID={`lcr-price-${id}`} />
-          <TextInput mode="outlined" dense keyboardType="decimal-pad" label={t("tools.lcr.max")} value={feeds[id].max} onChangeText={(v) => change(id, { max: v })} style={styles.flex} testID={`lcr-max-${id}`} />
+          <TextInput outlineStyle={inputRadius} mode="outlined" dense keyboardType="decimal-pad" label={t("tools.lcr.price")} value={feeds[id].price} onChangeText={(v) => change(id, { price: v })} style={styles.flex} testID={`lcr-price-${id}`} />
+          <TextInput outlineStyle={inputRadius} mode="outlined" dense keyboardType="decimal-pad" label={t("tools.lcr.max")} value={feeds[id].max} onChangeText={(v) => change(id, { max: v })} style={styles.flex} testID={`lcr-max-${id}`} />
         </View>
       )}
     </View>
@@ -312,7 +314,7 @@ function LeastCostTool({ p }: { p: ToolParams["feedPrice"] }) {
       {kind !== "growing" && (
         <Checkbox.Item label={t("tools.lcr.pregnant")} status={pregnant ? "checked" : "unchecked"} onPress={() => setPregnant(!pregnant)} mode="android" position="leading" testID="lcr-pregnant" />
       )}
-      <Card mode="outlined" style={styles.card}>
+      <Card mode="contained" style={[styles.card, { backgroundColor: theme.colors.elevation.level1 }]}>
         <Card.Title title={t("tools.lcr.feedsTitle")} titleVariant="titleSmall" />
         <Card.Content style={{ gap: 4 }}>
           <Text variant="bodySmall" style={{ color: theme.colors.onSurfaceVariant }}>

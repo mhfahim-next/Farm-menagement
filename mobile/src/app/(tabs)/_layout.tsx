@@ -1,5 +1,6 @@
 import { Tabs } from "expo-router";
-import { BottomNavigation, Icon } from "react-native-paper";
+import { StyleSheet, View } from "react-native";
+import { BottomNavigation, Icon, useTheme } from "react-native-paper";
 import { useAnimals, useFlocks, useOptions } from "@/lib/data";
 import { useOfflineDownload } from "@/lib/offline";
 import { useOutbox } from "@/lib/outbox";
@@ -8,17 +9,18 @@ import { useSession } from "@/lib/session";
 import { useNotifySchedule } from "@/lib/use-notify";
 
 const ICONS: Record<string, [string, string]> = {
-  home: ["home", "home-outline"],
+  home: ["home-variant", "home-variant-outline"],
   animals: ["cow", "cow"],
-  birds: ["egg-outline", "egg-outline"],
-  entry: ["plus-circle", "plus-circle-outline"],
-  sales: ["cash-multiple", "cash-multiple"],
+  birds: ["egg", "egg-outline"],
+  entry: ["plus", "plus"],
+  sales: ["wallet", "wallet-outline"],
   more: ["dots-horizontal-circle", "dots-horizontal-circle-outline"],
 };
 
 /** Material 3 bottom navigation; tabs the farm has no use for are left out. */
 export default function TabsLayout() {
   const { t, locale } = usePrefs();
+  const theme = useTheme();
   const { current } = useSession();
   const { waiting } = useOutbox();
   const farm = current?.farm;
@@ -55,6 +57,13 @@ export default function TabsLayout() {
             renderIcon={({ route, focused, color }) => {
               const routeName = (route as { name: string }).name;
               const name = routeName === "animals" && birdsOnly ? "birds" : routeName;
+              // Entry is the most used tab: always a filled green button, so the thumb finds it.
+              if (name === "entry")
+                return (
+                  <View style={[styles.entry, { backgroundColor: theme.colors.primary, opacity: focused ? 1 : 0.92 }]}>
+                    <Icon source="plus" size={26} color={theme.colors.onPrimary} />
+                  </View>
+                );
               return <Icon source={(ICONS[name] ?? ["circle", "circle-outline"])[focused ? 0 : 1]} size={24} color={color} />;
             }}
             getLabelText={({ route }) => {
@@ -75,3 +84,7 @@ export default function TabsLayout() {
     </Tabs>
   );
 }
+
+const styles = StyleSheet.create({
+  entry: { width: 56, height: 32, borderRadius: 16, alignItems: "center", justifyContent: "center" },
+});

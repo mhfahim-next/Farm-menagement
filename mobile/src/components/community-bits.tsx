@@ -4,6 +4,7 @@ import { Avatar, Button, Chip, Dialog, IconButton, Portal, RadioButton, Text, Te
 import { addCommunityPhoto, communityError, communityImageUrl, dropCommunityPhoto, MAX_COMMUNITY_IMAGES, REPORT_REASONS, report, type Author } from "@/lib/community";
 import { usePrefs } from "@/lib/prefs";
 import { useToast } from "@/lib/toast";
+import { inputRadius } from "@/lib/theme";
 
 /** Name, photo and "Verified vet" badge of a post's author, with the date. */
 export function AuthorLine({ author, date }: { author: Author | undefined; date: string }) {
@@ -114,7 +115,7 @@ export function ReportButton({ type, id }: { type: "question" | "answer"; id: st
                 <RadioButton.Item key={r} value={r} label={t(`community.reason.${r}`)} mode="android" />
               ))}
             </RadioButton.Group>
-            <TextInput mode="outlined" label={t("community.reportNote")} value={note} onChangeText={setNote} maxLength={500} />
+            <TextInput outlineStyle={inputRadius} mode="outlined" label={t("community.reportNote")} value={note} onChangeText={setNote} maxLength={500} />
           </Dialog.Content>
           <Dialog.Actions>
             <Button onPress={() => setOpen(false)}>{t("common.cancel")}</Button>
@@ -130,8 +131,9 @@ export function ReportButton({ type, id }: { type: "question" | "answer"; id: st
 
 /** A tappable row (used for list cards). */
 export function Tap({ onPress, children, testID }: { onPress: () => void; children: React.ReactNode; testID?: string }) {
+  const theme = useTheme();
   return (
-    <Pressable onPress={onPress} testID={testID} android_ripple={{ color: "#00000014" }}>
+    <Pressable onPress={onPress} testID={testID} android_ripple={{ color: theme.colors.surfaceVariant }}>
       {children}
     </Pressable>
   );

@@ -11,6 +11,7 @@ import { usePrefs } from "@/lib/prefs";
 import { useSession } from "@/lib/session";
 import { supabase } from "@/lib/supabase";
 import { useToast } from "@/lib/toast";
+import { inputRadius } from "@/lib/theme";
 
 /** The farm's name, area, currency, what it keeps, and the profit-per-animal switch (owners and managers). */
 export default function Settings() {
@@ -60,8 +61,8 @@ export default function Settings() {
         </>
       }
     >
-      <TextInput mode="outlined" label={t("onb.farmName")} value={name} onChangeText={setName} testID="settings-name" />
-      <TextInput mode="outlined" label={t("onb.location")} value={location} onChangeText={setLocation} />
+      <TextInput outlineStyle={inputRadius} mode="outlined" label={t("onb.farmName")} value={name} onChangeText={setName} testID="settings-name" />
+      <TextInput outlineStyle={inputRadius} mode="outlined" label={t("onb.location")} value={location} onChangeText={setLocation} />
       <Label>{t("onb.kinds")}</Label>
       <FarmKinds value={kinds} onChange={setKinds} />
       <Label>{t("onb.currency")}</Label>

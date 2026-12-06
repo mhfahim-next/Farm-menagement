@@ -9,6 +9,7 @@ import { Screen } from "@/components/screen";
 import { authErrorKey, errorDetail, isEmail, signInWithGoogle } from "@/lib/auth";
 import { usePrefs } from "@/lib/prefs";
 import { configured, supabase } from "@/lib/supabase";
+import { inputRadius } from "@/lib/theme";
 
 export default function Login() {
   const { t } = usePrefs();
@@ -61,7 +62,7 @@ export default function Login() {
       </Text>
 
       <View style={styles.form}>
-        <TextInput
+        <TextInput outlineStyle={inputRadius}
           mode="outlined"
           label={t("auth.email")}
           value={email}
@@ -73,7 +74,7 @@ export default function Login() {
           left={<TextInput.Icon icon="email-outline" />}
           testID="email"
         />
-        <TextInput
+        <TextInput outlineStyle={inputRadius}
           mode="outlined"
           label={t("auth.password")}
           value={password}

@@ -70,6 +70,12 @@ const dark = {
   elevation: { level0: "transparent", level1: "#17201C", level2: "#1A2520", level3: "#1D2A24", level4: "#1E2C25", level5: "#203027" },
 };
 
+const BUMP = {
+  bodySmall: { en: { fontSize: 13, lineHeight: 18 }, bn: { fontSize: 13.5, lineHeight: 20 } },
+  labelSmall: { en: { fontSize: 12, lineHeight: 16 }, bn: { fontSize: 12.5, lineHeight: 18 } },
+  bodyMedium: { en: undefined, bn: { fontSize: 14.5, lineHeight: 22 } },
+} as const;
+
 /** Every Material 3 text style in the right font file for its weight (Android can't fake weights well). */
 function fontsFor(locale: Locale) {
   const base = MD3LightTheme.fonts;
@@ -77,7 +83,9 @@ function fontsFor(locale: Locale) {
   const config = Object.fromEntries(
     Object.entries(base).map(([variant, style]) => {
       const w = Number((style as { fontWeight?: string }).fontWeight ?? 400) as 400 | 500 | 600 | 700;
-      return [variant, { ...style, fontFamily: fam[w] ?? fam[400], fontWeight: undefined }];
+      // Small text is a step bigger than Material's default: Bangla letters need the room.
+      const bump = BUMP[variant as keyof typeof BUMP]?.[locale];
+      return [variant, { ...style, ...bump, fontFamily: fam[w] ?? fam[400], fontWeight: undefined }];
     }),
   );
   return configureFonts({ config });
@@ -87,3 +95,18 @@ export function makeTheme(dark_: boolean, locale: Locale): MD3Theme {
   const base = dark_ ? MD3DarkTheme : MD3LightTheme;
   return { ...base, roundness: 4, colors: { ...base.colors, ...(dark_ ? dark : light) }, fonts: fontsFor(locale) };
 }
+
+/** Corner sizes used across the app, so cards and rows look like one family. */
+export const RADIUS = { sm: 12, md: 16, lg: 20 } as const;
+
+/** Meaning colours (good / warning / info) that read well on both backgrounds. */
+export const semantic = (theme: Pick<MD3Theme, "dark">) =>
+  theme.dark
+    ? { good: "#6CDBAC", goodBg: "#0F3B2B", warn: "#FBBF24", warnBg: "#3D2E0A", info: "#7DD3FC", infoBg: "#0C2D3F" }
+    : { good: "#047857", goodBg: "#D1FAE5", warn: "#B45309", warnBg: "#FEF3C7", info: "#0369A1", infoBg: "#E0F2FE" };
+
+/** Amber for "soon" warnings, readable on both the light and the dark background. */
+export const warnColor = (theme: Pick<MD3Theme, "dark">) => semantic(theme).warn;
+
+/** Outlined text boxes get the same soft corner as the rest of the app. */
+export const inputRadius = { borderRadius: RADIUS.sm } as const;

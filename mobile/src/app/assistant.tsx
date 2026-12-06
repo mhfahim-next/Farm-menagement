@@ -10,6 +10,7 @@ import { usePrefs } from "@/lib/prefs";
 import { useSession } from "@/lib/session";
 import { askAi, confirmAi, fetchAiStatus, type AiProposal, type AiStatus, type AiTurn } from "@/lib/site-api";
 import { useToast } from "@/lib/toast";
+import { inputRadius } from "@/lib/theme";
 
 type PState = AiProposal & { state: "pending" | "saving" | "saved" | "cancelled"; error?: string };
 type Msg = { id: number; role: "user" | "assistant"; text: string; error?: boolean; proposals?: PState[] };
@@ -223,7 +224,7 @@ export default function AssistantScreen() {
               testID="ai-mic"
             />
           )}
-          <TextInput
+          <TextInput outlineStyle={inputRadius}
             mode="outlined"
             dense
             multiline

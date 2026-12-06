@@ -35,6 +35,28 @@ export const REMINDER_GROUPS = {
 export type ReminderGroup = keyof typeof REMINDER_GROUPS;
 export const isReminderGroup = (v: unknown): v is ReminderGroup => typeof v === "string" && v in REMINDER_GROUPS;
 
+const GROUP_OF = Object.fromEntries(
+  (Object.entries(REMINDER_GROUPS) as [ReminderGroup, readonly ReminderKind[]][]).flatMap(([g, kinds]) => kinds.map((k) => [k, g])),
+) as Record<ReminderKind, ReminderGroup>;
+/** The group (Health, Breeding, …) a kind of reminder belongs to. */
+export const reminderGroup = (kind: ReminderKind): ReminderGroup => GROUP_OF[kind];
+
+/**
+ * A list split into its groups for showing under headings. The order inside a
+ * group is kept, and the group with the most urgent reminder comes first, so a
+ * list sorted by buildReminders stays most-urgent-first.
+ */
+export function groupReminders<T extends { kind: ReminderKind }>(list: readonly T[]) {
+  const groups = new Map<ReminderGroup, T[]>();
+  for (const r of list) {
+    const g = reminderGroup(r.kind);
+    const items = groups.get(g);
+    if (items) items.push(r);
+    else groups.set(g, [r]);
+  }
+  return [...groups].map(([group, items]) => ({ group, items }));
+}
+
 /** Who gets which reminders: owners and managers everything, workers daily work, vets and viewers health and breeding. */
 const ROLE_KINDS: Record<Role, readonly ReminderKind[] | "all"> = {
   owner: "all",

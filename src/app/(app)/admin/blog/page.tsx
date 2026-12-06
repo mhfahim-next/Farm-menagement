@@ -3,7 +3,7 @@ import Link from "@/components/local-link";
 import { ConfirmForm } from "@/components/confirm-form";
 import { Badge, ButtonLink, Card, EmptyState, PageHeader, Table, Td } from "@/components/ui";
 import { requireSuperAdmin } from "@/lib/auth";
-import { localized, pickLang, type BlogCategory, type BlogPost } from "@/lib/blog";
+import { localized, pickLang, reviewState, REVIEW_TONE, type BlogCategory, type BlogPost } from "@/lib/blog";
 import { BlogAdminTabs } from "./tabs";
 import { getI18n } from "@/lib/i18n/server";
 import { deleteBlogPost, togglePublishBlogPost } from "./actions";
@@ -18,9 +18,14 @@ export default async function AdminBlogPage() {
   const { t, f, locale } = await getI18n();
   const { data } = await supabase
     .from("blog_posts")
-    .select("id, slug, title_en, title_bn, summary_en, summary_bn, body_en, body_bn, published, published_at, created_at, updated_at, category:blog_categories(*)")
+    .select("id, slug, title_en, title_bn, summary_en, summary_bn, body_en, body_bn, published, published_at, created_at, updated_at, submitted_by, review_status, author_name, category:blog_categories(*)")
+    // A doctor's draft is theirs until they send it.
+    .or("review_status.is.null,review_status.neq.draft")
     .order("created_at", { ascending: false });
-  const posts = (data ?? []) as unknown as (BlogPost & { category: BlogCategory | null })[];
+  const all = (data ?? []) as unknown as (BlogPost & { category: BlogCategory | null })[];
+  // Articles waiting for review come first.
+  const posts = [...all.filter((p) => p.review_status === "pending"), ...all.filter((p) => p.review_status !== "pending")];
+  const waiting = all.filter((p) => p.review_status === "pending").length;
 
   return (
     <>
@@ -30,6 +35,11 @@ export default async function AdminBlogPage() {
         action={<ButtonLink href="/admin/blog/new">{t("admin.blog.new")}</ButtonLink>}
       />
       <BlogAdminTabs active="posts" />
+      {waiting > 0 && (
+        <p role="status" className="mb-4 rounded-lg bg-sky-50 px-4 py-3 text-sm font-medium text-sky-900" data-testid="blog-waiting">
+          {t("admin.blog.waiting", { n: waiting })}
+        </p>
+      )}
       <Card>
         {posts.length === 0 ? (
           <EmptyState title={t("admin.blog.empty")} />
@@ -44,10 +54,15 @@ export default async function AdminBlogPage() {
                     <span className="block text-xs text-stone-500">
                       /blog/{p.slug}
                       {p.category && <> · {pickLang(p.category, "name", locale)}</>}
+                      {p.submitted_by && p.author_name && <> · {t("admin.blog.byDoctor", { name: p.author_name })}</>}
                     </span>
                   </Td>
                   <Td>
-                    <Badge tone={p.published ? "green" : "amber"}>{p.published ? t("admin.blog.statusPublished") : t("admin.blog.statusDraft")}</Badge>
+                    {p.submitted_by && !p.published ? (
+                      <Badge tone={REVIEW_TONE[reviewState(p)]}>{t(`admin.blog.review.${reviewState(p)}`)}</Badge>
+                    ) : (
+                      <Badge tone={p.published ? "green" : "amber"}>{p.published ? t("admin.blog.statusPublished") : t("admin.blog.statusDraft")}</Badge>
+                    )}
                   </Td>
                   <Td>{f.date(p.published_at ?? p.created_at)}</Td>
                   <Td>

@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { ActionForm, type OfflineOptions } from "@/components/action-form";
 import { useI18n } from "@/components/i18n-provider";
 import { Card, EmptyState, Field, Input, Select, Table, Td } from "@/components/ui";
+import { MILK_MAX_FAT, MILK_MAX_LITRES } from "@/lib/cattle";
 import { today } from "@/lib/format";
 import { removeEntry, type OutboxKind } from "@/lib/offline/outbox";
 import { OUTBOX_ACTIONS } from "./actions";
@@ -123,10 +124,10 @@ export function QuickEntry({ data }: { data: QuickData }) {
                         {c.name && <span className="text-stone-500"> · {c.name}</span>}
                       </Td>
                       <Td>
-                        <Input name={`qty_${c.id}`} type="number" inputMode="decimal" min="0" step="0.01" className="w-24" aria-label={`${c.tag_number} ${t("milk.colLitres")}`} />
+                        <Input name={`qty_${c.id}`} type="number" inputMode="decimal" min="0" max={MILK_MAX_LITRES} step="0.01" className="w-24" aria-label={`${c.tag_number} ${t("milk.colLitres")}`} />
                       </Td>
                       <Td>
-                        <Input name={`fat_${c.id}`} type="number" inputMode="decimal" min="0" max="15" step="0.01" className="w-20" aria-label={`${c.tag_number} ${t("milk.colFat")}`} />
+                        <Input name={`fat_${c.id}`} type="number" inputMode="decimal" min="0" max={MILK_MAX_FAT} step="0.01" className="w-20" aria-label={`${c.tag_number} ${t("milk.colFat")}`} />
                       </Td>
                     </tr>
                   ))}

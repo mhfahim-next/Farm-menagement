@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { requireRole, STAFF } from "@/lib/auth";
+import { MILK_MAX_FAT, MILK_MAX_LITRES } from "@/lib/cattle";
 import { dbError, wrongFarm, str } from "@/lib/form";
 import { getI18n } from "@/lib/i18n/server";
 import type { ActionState } from "@/lib/types";
@@ -29,8 +30,10 @@ export async function saveMilkSession(_: ActionState, formData: FormData): Promi
     const cattleId = key.slice(4);
     const qty = Number(value);
     if (!Number.isFinite(qty) || qty < 0) return { error: t("milk.litresPositive") };
+    if (qty > MILK_MAX_LITRES) return { error: t("milk.litresMax", { n: MILK_MAX_LITRES }) };
     const fatRaw = formData.get(`fat_${cattleId}`);
     const fat = typeof fatRaw === "string" && fatRaw.trim() !== "" ? Number(fatRaw) : null;
+    if (fat !== null && (!Number.isFinite(fat) || fat < 0 || fat > MILK_MAX_FAT)) return { error: t("milk.fatRange", { n: MILK_MAX_FAT }) };
     rows.push({
       farm_id: farm.id,
       cattle_id: cattleId,

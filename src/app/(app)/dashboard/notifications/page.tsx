@@ -7,7 +7,7 @@ import { Badge, Card, EmptyState, Field, PageHeader, Select } from "@/components
 import { requireFarm } from "@/lib/auth";
 import { getI18n } from "@/lib/i18n/server";
 import { emailReady } from "@/lib/notify";
-import { kindsForRole, REMINDER_GROUPS, reminderText, type ReminderGroup } from "@/lib/reminders";
+import { groupReminders, kindsForRole, REMINDER_GROUPS, reminderText, type ReminderGroup } from "@/lib/reminders";
 import { loadMyReminders } from "@/lib/reminders-data";
 import { dismissReminder, saveReminderPrefs, undoReminder } from "./actions";
 import { AllowWrites } from "@/components/read-only";
@@ -43,23 +43,33 @@ export default async function NotificationsPage() {
         {open.length === 0 ? (
           <EmptyState title={`✓ ${t("notif.emptyTitle")}`}>{t("notif.emptyBody")}</EmptyState>
         ) : (
-          <ul className="divide-y divide-stone-100" data-testid="reminders">
-            {open.map((r) => {
-              const tx = reminderText(r, i18n);
-              return (
-                <li key={r.key} className="flex flex-col gap-2 py-3 sm:flex-row sm:items-center sm:gap-3" data-kind={r.kind}>
-                  <Link href={r.href} className="flex min-w-0 flex-1 items-start gap-2.5 font-medium text-stone-900 hover:text-emerald-700 hover:underline">
-                    <span className={`mt-1.5 h-2.5 w-2.5 shrink-0 rounded-full ${DOT[r.tone]}`} aria-hidden="true" />
-                    <span className="min-w-0">{tx.title}</span>
-                  </Link>
-                  <div className="flex items-center justify-between gap-3 pl-5 sm:justify-end sm:pl-0">
-                    <Badge tone={BADGE[r.tone]}>{tx.when}</Badge>
-                    <ConfirmForm action={dismissReminder} fields={{ key: r.key }} label={`✓ ${t("notif.done")}`} />
-                  </div>
-                </li>
-              );
-            })}
-          </ul>
+          <div className="space-y-6" data-testid="reminders">
+            {groupReminders(open).map(({ group, items }) => (
+              <section key={group} data-group={group} aria-labelledby={`rem-${group}`}>
+                <h2 id={`rem-${group}`} className="flex items-center gap-2 border-b border-stone-200 pb-2 text-sm font-semibold text-stone-700">
+                  {t(`rem.section.${group}`)}
+                  <span className="rounded-full bg-stone-100 px-2 py-0.5 text-xs font-medium text-stone-600">{f.number(items.length)}</span>
+                </h2>
+                <ul className="divide-y divide-stone-100">
+                  {items.map((r) => {
+                    const tx = reminderText(r, i18n);
+                    return (
+                      <li key={r.key} className="flex flex-col gap-2 py-3 sm:flex-row sm:items-center sm:gap-3" data-kind={r.kind}>
+                        <Link href={r.href} className="flex min-w-0 flex-1 items-start gap-2.5 font-medium text-stone-900 hover:text-emerald-700 hover:underline">
+                          <span className={`mt-1.5 h-2.5 w-2.5 shrink-0 rounded-full ${DOT[r.tone]}`} aria-hidden="true" />
+                          <span className="min-w-0">{tx.title}</span>
+                        </Link>
+                        <div className="flex items-center justify-between gap-3 pl-5 sm:justify-end sm:pl-0">
+                          <Badge tone={BADGE[r.tone]}>{tx.when}</Badge>
+                          <ConfirmForm action={dismissReminder} fields={{ key: r.key }} label={`✓ ${t("notif.done")}`} />
+                        </div>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </section>
+            ))}
+          </div>
         )}
         {done.length > 0 && (
           <details className="mt-4 border-t border-stone-100 pt-3">

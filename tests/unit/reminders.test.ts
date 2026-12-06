@@ -1,6 +1,6 @@
 import { strict as assert } from "node:assert";
 import { test } from "node:test";
-import { buildReminders, forPerson, forSlot, reminderText, type ReminderInput } from "../../src/lib/reminders.ts";
+import { buildReminders, forPerson, forSlot, groupReminders, reminderGroup, reminderText, type ReminderInput } from "../../src/lib/reminders.ts";
 
 const empty: ReminderInput = {
   today: "2026-10-26",
@@ -104,4 +104,22 @@ test("reminders: text in the reader's words", () => {
   const [p] = buildReminders({ ...empty, plan: { name: "pro", expiresAt: "2026-10-26" } });
   assert.equal(reminderText(p, i).title, 'rem.planExpiry{"plan":"E(pro)"}');
   assert.equal(reminderText(p, i).when, "rem.today");
+});
+
+test("reminders: shown under headings, most urgent group first, order kept inside a group", () => {
+  const list = buildReminders({
+    ...empty,
+    health: [{ id: "h", animalId: "c1", animal: "C-1", product: "FMD", days: 2 }],
+    breeding: [
+      { animalId: "c2", animal: "C-2", kind: "heat_expected", date: "2026-10-25", days: -1 },
+      { animalId: "c3", animal: "C-3", kind: "calving_soon", date: "2026-10-29", days: 3 },
+    ],
+    lowStock: [{ id: "s", name: "Feed", onHand: 0, unit: "kg" }],
+  });
+  const groups = groupReminders(list);
+  assert.deepEqual(groups.map((g) => g.group), ["breeding", "stock", "health"]);
+  assert.deepEqual(groups[0].items.map((r) => r.params.animal), ["C-2", "C-3"]);
+  assert.equal(groups.reduce((n, g) => n + g.items.length, 0), list.length);
+  assert.equal(reminderGroup("flock_vaccine"), "health");
+  assert.equal(reminderGroup("fatten_countdown"), "fattening");
 });

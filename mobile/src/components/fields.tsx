@@ -5,6 +5,7 @@ import type { Animal } from "@/lib/data";
 import { farmToday } from "@/lib/dates";
 import { addDays, isDate } from "@/lib/records";
 import { usePrefs } from "@/lib/prefs";
+import { inputRadius } from "@/lib/theme";
 
 /** A small heading above a group of fields. */
 export function Label({ children }: { children: string }) {
@@ -32,7 +33,7 @@ export function ChoiceChips({
   return (
     <View style={styles.chips}>
       {options.map((o) => (
-        <Chip key={o.value} selected={chosen.includes(o.value)} showSelectedCheck icon={o.icon} onPress={() => onChange(o.value)} testID={testID ? `${testID}-${o.value}` : undefined}>
+        <Chip style={styles.chip} key={o.value} selected={chosen.includes(o.value)} showSelectedCheck icon={o.icon} onPress={() => onChange(o.value)} testID={testID ? `${testID}-${o.value}` : undefined}>
           {o.label}
         </Chip>
       ))}
@@ -51,23 +52,23 @@ export function DateField({ value, onChange, label, optional, testID }: { value:
       <Label>{label ?? t("rec.date")}</Label>
       <View style={styles.chips} testID={testID}>
         {optional && (
-          <Chip selected={!typing && !value} showSelectedCheck onPress={() => (setTyping(false), onChange(""))} testID="date-none">
+          <Chip style={styles.chip} selected={!typing && !value} showSelectedCheck onPress={() => (setTyping(false), onChange(""))} testID="date-none">
             {t("rec.notKnown")}
           </Chip>
         )}
-        <Chip selected={!typing && value === today} showSelectedCheck onPress={() => (setTyping(false), onChange(today))} testID="date-today">
+        <Chip style={styles.chip} selected={!typing && value === today} showSelectedCheck onPress={() => (setTyping(false), onChange(today))} testID="date-today">
           {t("entry.today")}
         </Chip>
-        <Chip selected={!typing && value === quick[1]} showSelectedCheck onPress={() => (setTyping(false), onChange(quick[1]))} testID="date-yesterday">
+        <Chip style={styles.chip} selected={!typing && value === quick[1]} showSelectedCheck onPress={() => (setTyping(false), onChange(quick[1]))} testID="date-yesterday">
           {t("entry.yesterday")}
         </Chip>
-        <Chip selected={typing} showSelectedCheck icon="calendar" onPress={() => setTyping(true)} testID="date-other">
+        <Chip style={styles.chip} selected={typing} showSelectedCheck icon="calendar" onPress={() => setTyping(true)} testID="date-other">
           {typing && isDate(value) ? date(value) : t("rec.otherDate")}
         </Chip>
       </View>
       {typing && (
         <>
-          <TextInput mode="outlined" dense value={value} onChangeText={onChange} placeholder="2026-10-27" keyboardType="numbers-and-punctuation" maxLength={10} testID="date-input" />
+          <TextInput outlineStyle={inputRadius} mode="outlined" dense value={value} onChangeText={onChange} placeholder="2026-10-27" keyboardType="numbers-and-punctuation" maxLength={10} testID="date-input" />
           <HelperText type={value && !isDate(value) ? "error" : "info"} visible>
             {value && !isDate(value) ? t("rec.err.date") : t("rec.dateHint")}
           </HelperText>
@@ -166,7 +167,7 @@ export function AnimalPicker({
 /** A number box (Bangla digits are fine). */
 export function NumberField({ label, value, onChange, affix, testID, icon }: { label: string; value: string; onChange: (v: string) => void; affix?: string; testID?: string; icon?: string }) {
   return (
-    <TextInput
+    <TextInput outlineStyle={inputRadius}
       mode="outlined"
       label={label}
       value={value}
@@ -182,6 +183,8 @@ export function NumberField({ label, value, onChange, affix, testID, icon }: { l
 const styles = StyleSheet.create({
   label: { marginTop: 4 },
   chips: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
+  // Big enough for a thumb (Material chips are 32 high by default).
+  chip: { minHeight: 40, justifyContent: "center" },
   gap: { gap: 8 },
   search: { height: 48 },
   searchInput: { minHeight: 0 },

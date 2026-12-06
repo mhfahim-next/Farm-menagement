@@ -15,6 +15,7 @@ import { supabase } from "@/lib/supabase";
 import { useToast } from "@/lib/toast";
 import { isDate } from "@/lib/records";
 import { parseNumber } from "@/lib/entries";
+import { usePull } from "@/components/pull";
 
 /** Animals being fattened for sale (Qurbani): growth, expected weight on the day, break-even and profit. */
 export default function Fattening() {
@@ -26,6 +27,7 @@ export default function Fattening() {
   const today = farmToday();
   const toast = useToast();
   const { data, offline, reload } = useCached(farm ? `fattening.${farm.id}` : null, () => fetchFattening(farm!.id, today));
+  const pull = usePull(reload);
   useFocusEffect(
     useCallback(() => {
       reload();
@@ -67,11 +69,11 @@ export default function Fattening() {
         <Appbar.Content title={t("fatten.title")} />
         {isManager(current?.role) && <Appbar.Action icon="cog-outline" onPress={openSettings} accessibilityLabel={t("fatten.settings")} testID="fatten-settings" />}
       </Appbar.Header>
-      <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+      <ScrollView refreshControl={pull} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
         <View style={styles.inner}>
           {offline && <OfflineNote />}
           {editing ? (
-            <Card mode="outlined" style={styles.card}>
+            <Card mode="contained" style={[styles.card, { backgroundColor: theme.colors.elevation.level1 }]}>
               <Card.Title title={t("fatten.settings")} titleVariant="titleMedium" />
               <Card.Content style={{ gap: 10 }}>
                 <DateField value={form.target} onChange={(v) => setForm({ ...form, target: v })} label={t("fatten.saleDay")} optional />

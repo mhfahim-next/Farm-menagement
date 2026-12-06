@@ -16,6 +16,7 @@ export default async function DoctorLayout({ children }: LayoutProps<"/doctor">)
 
   const nav: NavItem[] = [
     { href: "/doctor", label: t("doctor.consoleNav"), icon: "doctor" },
+    { href: "/doctor/blog", label: t("doctor.blog.nav"), icon: "blog" },
     { href: "/doctor/profile", label: t("menu.profile"), icon: "profile" },
     { href: "/community", label: t("community.nav"), icon: "community" },
   ];

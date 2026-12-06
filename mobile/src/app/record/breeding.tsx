@@ -20,6 +20,7 @@ import { submitForApproval } from "@/lib/site-api";
 import { useSession } from "@/lib/session";
 import { supabase } from "@/lib/supabase";
 import { useToast } from "@/lib/toast";
+import { inputRadius } from "@/lib/theme";
 
 const FEMALE = ["cow", "heifer", "doe", "doeling", "ewe", "ewe_lamb"];
 
@@ -207,8 +208,8 @@ export default function BreedingRecord() {
       )}
       {type === "insemination" && (
         <>
-          <TextInput mode="outlined" label={t("rec.semen")} value={semen} onChangeText={setSemen} testID="breeding-semen" />
-          <TextInput mode="outlined" label={t("rec.technician")} value={technician} onChangeText={setTechnician} />
+          <TextInput outlineStyle={inputRadius} mode="outlined" label={t("rec.semen")} value={semen} onChangeText={setSemen} testID="breeding-semen" />
+          <TextInput outlineStyle={inputRadius} mode="outlined" label={t("rec.technician")} value={technician} onChangeText={setTechnician} />
         </>
       )}
       {type === "pregnancy_check" && (
@@ -221,14 +222,14 @@ export default function BreedingRecord() {
         <Card mode="outlined" style={{ borderRadius: 16 }}>
           <Card.Title title={t("rec.newborn")} subtitle={t("rec.newbornHint")} subtitleNumberOfLines={2} />
           <Card.Content style={{ gap: 10 }}>
-            <TextInput mode="outlined" label={t("rec.calfTag")} value={calfTag} onChangeText={setCalfTag} autoCapitalize="characters" testID="calf-tag" />
-            <TextInput mode="outlined" label={t("rec.calfName")} value={calfName} onChangeText={setCalfName} />
+            <TextInput outlineStyle={inputRadius} mode="outlined" label={t("rec.calfTag")} value={calfTag} onChangeText={setCalfTag} autoCapitalize="characters" testID="calf-tag" />
+            <TextInput outlineStyle={inputRadius} mode="outlined" label={t("rec.calfName")} value={calfName} onChangeText={setCalfName} />
             <ChoiceChips options={calfTypes.map((v) => ({ value: v, label: label("cattle_category", v) }))} value={calfCategory || calfTypes[0]} onChange={setCalfCategory} testID="calf-type" />
           </Card.Content>
         </Card>
       )}
       {(type === "insemination" || type === "pregnancy_check") && <NumberField label={t("rec.cost")} value={cost} onChange={setCost} icon="cash" />}
-      <TextInput mode="outlined" label={t("rec.notes")} value={notes} onChangeText={setNotes} multiline />
+      <TextInput outlineStyle={inputRadius} mode="outlined" label={t("rec.notes")} value={notes} onChangeText={setNotes} multiline />
       {preview.ok && preview.next && (
         <Text variant="bodyMedium" style={{ color: theme.colors.primary }} testID="breeding-next">
           {preview.next.kind === "calving" ? t("rec.expectedBirth", { date: fmt(preview.next.date) }) : t("rec.nextHeat", { date: fmt(preview.next.date) })}

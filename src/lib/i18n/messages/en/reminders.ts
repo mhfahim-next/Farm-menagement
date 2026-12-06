@@ -99,6 +99,15 @@ export const reminders = {
   "notif.group.broiler": "Broiler weighing and sale age",
   "notif.group.fattening": "Qurbani countdown and weighing",
   "notif.group.plan": "Plan ending",
+  // Headings over the list
+  "rem.section.health": "Health",
+  "rem.section.breeding": "Breeding",
+  "rem.section.entries": "Daily entries",
+  "rem.section.stock": "Stock",
+  "rem.section.dues": "Buyer dues",
+  "rem.section.broiler": "Broiler & Sonali",
+  "rem.section.fattening": "Fattening & Qurbani",
+  "rem.section.plan": "Plan",
   "notif.save": "Save",
   "notif.saved": "Saved.",
   // Super admin

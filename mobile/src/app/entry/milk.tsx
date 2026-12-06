@@ -20,6 +20,7 @@ import { usePrefs } from "@/lib/prefs";
 import { addDays, isDate } from "@/lib/records";
 import { useSession } from "@/lib/session";
 import { useToast } from "@/lib/toast";
+import { inputRadius } from "@/lib/theme";
 
 const SESSION_ICON: Record<string, string> = { morning: "weather-sunset-up", evening: "weather-night", other: "plus-circle-outline" };
 
@@ -176,7 +177,7 @@ export default function MilkSheet() {
                       ) : null}
                     </View>
                     <IconButton icon="minus" mode="outlined" size={18} onPress={() => set(a.id, stepLitres(v, -0.5))} accessibilityLabel={t("milk.less")} testID={`milk-minus-${a.tag_number}`} />
-                    <TextInput
+                    <TextInput outlineStyle={inputRadius}
                       mode="outlined"
                       dense
                       value={v}

@@ -9,6 +9,7 @@ import { useAnimals } from "@/lib/data";
 import { usePrefs } from "@/lib/prefs";
 import { findAnimal } from "@/lib/scan";
 import { useSession } from "@/lib/session";
+import { inputRadius } from "@/lib/theme";
 
 /** Point the camera at an ear tag's QR code (or type the tag number) to open the animal. */
 export default function Scan() {
@@ -64,7 +65,7 @@ export default function Scan() {
           {t("scan.hint")}
         </Text>
       )}
-      <TextInput
+      <TextInput outlineStyle={inputRadius}
         mode="outlined"
         label={t("scan.typeTag")}
         value={tag}

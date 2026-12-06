@@ -12,6 +12,7 @@ import { usePrefs } from "@/lib/prefs";
 import { useSession } from "@/lib/session";
 import { supabase } from "@/lib/supabase";
 import { useToast } from "@/lib/toast";
+import { inputRadius } from "@/lib/theme";
 
 const AVATAR_MARK = "/storage/v1/object/public/avatars/";
 
@@ -102,8 +103,8 @@ export default function Profile() {
           setPhotoChanged(true);
         }}
       />
-      <TextInput mode="outlined" label={t("auth.fullName")} value={name} onChangeText={setName} testID="profile-name" />
-      <TextInput mode="outlined" label={t("sale.phone")} value={phone} onChangeText={setPhone} keyboardType="phone-pad" testID="profile-phone" />
+      <TextInput outlineStyle={inputRadius} mode="outlined" label={t("auth.fullName")} value={name} onChangeText={setName} testID="profile-name" />
+      <TextInput outlineStyle={inputRadius} mode="outlined" label={t("sale.phone")} value={phone} onChangeText={setPhone} keyboardType="phone-pad" testID="profile-phone" />
       <Text variant="bodySmall" style={{ color: theme.colors.onSurfaceVariant }}>
         {s.session?.user.email}
       </Text>
@@ -115,8 +116,8 @@ export default function Profile() {
       <Card mode="outlined" style={{ borderRadius: 20, marginTop: 12 }}>
         <Card.Title title={t("profile.password")} titleVariant="titleMedium" />
         <Card.Content style={{ gap: 10 }}>
-          <TextInput mode="outlined" label={t("profile.newPassword")} value={password} onChangeText={setPassword} secureTextEntry testID="profile-pw" />
-          <TextInput mode="outlined" label={t("profile.repeatPassword")} value={password2} onChangeText={setPassword2} secureTextEntry testID="profile-pw2" />
+          <TextInput outlineStyle={inputRadius} mode="outlined" label={t("profile.newPassword")} value={password} onChangeText={setPassword} secureTextEntry testID="profile-pw" />
+          <TextInput outlineStyle={inputRadius} mode="outlined" label={t("profile.repeatPassword")} value={password2} onChangeText={setPassword2} secureTextEntry testID="profile-pw2" />
           <FormError message={pwError} />
         </Card.Content>
         <Card.Actions>
@@ -145,9 +146,9 @@ export default function Profile() {
           <ScrollView contentContainerStyle={{ gap: 10, paddingVertical: 8 }} keyboardShouldPersistTaps="handled">
             <Label>{t("profile.deleteReason")}</Label>
             <ChoiceChips options={DELETE_REASONS.map((r) => ({ value: r, label: t(`profile.reason.${r}`) }))} value={reason} onChange={(v) => setReason(v === reason ? "" : v)} testID="del-reason" />
-            <TextInput mode="outlined" label={t("profile.deleteNote")} value={note} onChangeText={setNote} multiline maxLength={1000} testID="profile-delete-note" />
+            <TextInput outlineStyle={inputRadius} mode="outlined" label={t("profile.deleteNote")} value={note} onChangeText={setNote} multiline maxLength={1000} testID="profile-delete-note" />
             <Text variant="bodyMedium">{t("profile.deleteConfirm", { word })}</Text>
-            <TextInput mode="outlined" value={confirmWord} onChangeText={setConfirmWord} autoCapitalize="none" testID="profile-delete-word" />
+            <TextInput outlineStyle={inputRadius} mode="outlined" value={confirmWord} onChangeText={setConfirmWord} autoCapitalize="none" testID="profile-delete-word" />
             <FormError message={delError} />
           </ScrollView>
           </Dialog.ScrollArea>
