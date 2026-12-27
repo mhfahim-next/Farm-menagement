@@ -15,7 +15,7 @@ export type Bill = NonNullable<ReturnType<typeof monthBill>>;
 
 const STYLE =
   "body{font-family:sans-serif;padding:24px;color:#1c1b1f}h1{margin:0;font-size:20px}.muted{color:#666;font-size:12px}table{border-collapse:collapse;width:100%;font-size:12px;margin-top:12px}th,td{border-bottom:1px solid #ddd;padding:6px;text-align:left}.n{text-align:right}.head{display:flex;justify-content:space-between;border-bottom:2px solid #333;padding-bottom:8px}.tot td{font-weight:bold;border:0}";
-const page = (body: string) => `<!doctype html><html><head><meta charset="utf-8"><style>${STYLE}</style></head><body>${body}<p class="muted" style="margin-top:32px">FarmFlows</p></body></html>`;
+export const page = (body: string) => `<!doctype html><html><head><meta charset="utf-8"><style>${STYLE}</style></head><body>${body}<p class="muted" style="margin-top:32px">FarmFlows</p></body></html>`;
 
 /** Phone number for a WhatsApp link (Bangladesh numbers get the 880 country code); the website does the same. */
 export function whatsappNumber(phone: string | null | undefined) {

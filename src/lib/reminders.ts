@@ -10,7 +10,9 @@ export const REMINDER_KINDS = [
   "flock_vaccine",
   "breeding",
   "low_stock",
+  "expiry",
   "buyer_due",
+  "supplier_due",
   "milk_missing",
   "eggs_missing",
   "broiler_weigh",
@@ -26,8 +28,8 @@ export const REMINDER_GROUPS = {
   health: ["vaccine", "flock_vaccine"],
   breeding: ["breeding"],
   entries: ["milk_missing", "eggs_missing"],
-  stock: ["low_stock"],
-  dues: ["buyer_due"],
+  stock: ["low_stock", "expiry"],
+  dues: ["buyer_due", "supplier_due"],
   broiler: ["broiler_weigh", "broiler_sale"],
   fattening: ["fatten_countdown", "fatten_weigh"],
   plan: ["plan_expiry"],
@@ -89,6 +91,9 @@ export type Reminder = {
 export const EVENING_HOUR = 18;
 /** Vaccines and medicine show this many days ahead. */
 export const HEALTH_AHEAD_DAYS = 3;
+/** A promised payment to a supplier shows this many days ahead, and medicine or feed about to expire this many. */
+export const SUPPLIER_DUE_AHEAD_DAYS = 2;
+export const EXPIRY_AHEAD_DAYS = 30;
 /** Broiler / Sonali batches should be sample-weighed this often. */
 export const WEIGH_EVERY_DAYS = 7;
 /** Fattening animals should be weighed (or taped) at least this often. */
@@ -107,7 +112,11 @@ export type ReminderInput = {
   flockHealth: { id: string; flockId: string; flock: string; product: string; days: number }[];
   breeding: { animalId: string; animal: string; kind: BreedingAlertKind; date: string | null; days: number }[];
   lowStock: { id: string; name: string; onHand: number; unit: string }[];
+  /** Lots that expire soon (or have), with what is left of them. */
+  expiring?: { id: string; itemId: string; name: string; left: number; unit: string; date: string }[];
   dues: { buyers: number; total: number };
+  /** Purchases on credit with a day to pay by, per supplier and day. */
+  supplierDues?: { supplierId: string; supplier: string; date: string; total: number }[];
   /** null = the farm does not keep this. */
   milkEnteredToday: boolean | null;
   eggsEnteredToday: boolean | null;
@@ -163,6 +172,30 @@ export function buildReminders(x: ReminderInput): Reminder[] {
       days: 0,
       tone: s.onHand <= 0 ? "red" : "amber",
       params: { item: s.name, left: s.onHand, unit: s.unit },
+    });
+  }
+  for (const e of x.expiring ?? []) {
+    const days = dayDiff(x.today, e.date);
+    if (days > EXPIRY_AHEAD_DAYS) continue;
+    out.push({
+      kind: "expiry",
+      key: `expiry:${e.id}:${e.date}:${days < 0 ? "past" : "soon"}`,
+      href: `/dashboard/inventory/${e.itemId}`,
+      days,
+      tone: days < 0 ? "red" : "amber",
+      params: { item: e.name, left: e.left, unit: e.unit },
+    });
+  }
+  for (const s of x.supplierDues ?? []) {
+    const days = dayDiff(x.today, s.date);
+    if (days > SUPPLIER_DUE_AHEAD_DAYS) continue;
+    out.push({
+      kind: "supplier_due",
+      key: `supplier_due:${s.supplierId}:${s.date}`,
+      href: `/dashboard/inventory/suppliers/${s.supplierId}`,
+      days,
+      tone: days < 0 ? "red" : "amber",
+      params: { supplier: s.supplier, total: s.total, currency: x.currency },
     });
   }
   if (x.dues.total > 0) {
@@ -290,6 +323,10 @@ export function reminderText(r: Reminder, i: Pick<I18n, "t" | "f" | "e">) {
       return { title: t("rem.lowStock", { item: String(p.item), left: `${f.number(Number(p.left))} ${p.unit}` }), when: t("rem.buySoon") };
     case "buyer_due":
       return { title: t("rem.buyerDue", { n: Number(p.n), total: f.money(Number(p.total), String(p.currency)) }), when: t("rem.collect") };
+    case "expiry":
+      return { title: t("rem.expiry", { item: String(p.item), left: `${f.number(Number(p.left))} ${p.unit}` }), when: r.days < 0 ? t("rem.expired") : when(r.days) };
+    case "supplier_due":
+      return { title: t("rem.supplierDue", { supplier: String(p.supplier), total: f.money(Number(p.total), String(p.currency)) }), when: when(r.days) };
     case "milk_missing":
       return { title: t("rem.milkMissing"), when: t("rem.today") };
     case "eggs_missing":

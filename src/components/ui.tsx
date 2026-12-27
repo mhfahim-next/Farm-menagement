@@ -152,7 +152,7 @@ export function StatCard({
   label: string;
   value: ReactNode;
   hint?: ReactNode;
-  tone?: "default" | "good" | "bad";
+  tone?: "default" | "good" | "bad" | "warn";
   /** Makes the whole card a link to the page behind the number. */
   href?: string;
 }) {
@@ -171,6 +171,7 @@ export function StatCard({
           "mt-1 text-xl font-bold tabular-nums sm:text-2xl",
           tone === "good" && "text-emerald-700",
           tone === "bad" && "text-red-600",
+          tone === "warn" && "text-amber-600",
           tone === "default" && "text-stone-900",
         )}
       >

@@ -1,6 +1,7 @@
 // Health records, breeding events, sales and payments checked before saving
 // (pure: no device code, so the rules are unit-tested). Same rules as the website.
 import { parseNumber } from "./entries";
+import { purchasePaid, splitPaid, type PayMode } from "./trade";
 
 export const addDays = (iso: string, days: number) => new Date(Date.parse(`${iso}T00:00:00Z`) + days * 86_400_000).toISOString().slice(0, 10);
 export const isDate = (v: string) => /^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(Date.parse(`${v}T00:00:00Z`)) && new Date(`${v}T00:00:00Z`).toISOString().startsWith(v);
@@ -22,13 +23,16 @@ export type HealthEntry = {
   next_due_date: string | null;
   cost: number | null;
   notes: string | null;
+  /** Taken from the farm's stock for each animal (left out when it wasn't). */
+  stock_item_id?: string;
+  stock_qty?: number;
 };
 
-export type HealthInput = { cattleIds: string[]; date: string; type: string; product: string; interval: string; cost: string; notes: string };
+export type HealthInput = { cattleIds: string[]; date: string; type: string; product: string; interval: string; cost: string; notes: string; stock?: { itemId: string; qty: string } | null };
 
 export function healthEntry(i: HealthInput, today: string, types: string[]):
   | { ok: true; entry: HealthEntry }
-  | Err<"rec.err.animals" | "rec.err.type" | "rec.err.product" | "rec.err.date" | "rec.err.future" | "rec.err.interval" | "entry.err.number"> {
+  | Err<"rec.err.animals" | "rec.err.type" | "rec.err.product" | "rec.err.date" | "rec.err.future" | "rec.err.interval" | "entry.err.number" | "health.errStockQty"> {
   const ids = [...new Set(i.cattleIds)];
   if (!ids.length) return { ok: false, error: "rec.err.animals" };
   if (!types.includes(i.type)) return { ok: false, error: "rec.err.type" };
@@ -40,6 +44,8 @@ export function healthEntry(i: HealthInput, today: string, types: string[]):
   if (interval !== null && (!Number.isInteger(interval) || interval <= 0)) return { ok: false, error: "rec.err.interval" };
   const cost = optionalNumber(i.cost);
   if (!cost.ok) return { ok: false, error: "entry.err.number" };
+  const taken = i.stock ? parseNumber(i.stock.qty) : null;
+  if (i.stock && (taken === null || !Number.isFinite(taken) || taken <= 0)) return { ok: false, error: "health.errStockQty" };
   return {
     ok: true,
     entry: {
@@ -51,6 +57,7 @@ export function healthEntry(i: HealthInput, today: string, types: string[]):
       next_due_date: interval ? addDays(i.date, interval) : null,
       cost: cost.v,
       notes: i.notes.trim() || null,
+      ...(i.stock && taken !== null && { stock_item_id: i.stock.itemId, stock_qty: taken }),
     },
   };
 }
@@ -542,31 +549,47 @@ export function stockItemEntry(i: { name: string; kind: string; unit: string; un
 
 export type StockMoveEntry = {
   move_date: string;
-  move_type: "purchase" | "use" | "adjust";
+  move_type: "use" | "adjust" | "return";
   quantity: number;
-  unit_cost: number | null;
   total_cost: number | null;
   module: string | null;
   flock_id: string | null;
   supplier: string | null;
+  supplier_id: string | null;
+  paid_amount: number | null;
   notes: string | null;
 };
+type PickedSupplier = { id: string; name: string } | null;
+const cents = (n: number) => Math.round(n * 100) / 100;
 
-/** A purchase, a use, or a count (the count stores the difference from what the app shows). */
+/** A use, a count (it stores the difference from what the app shows), or goods returned to a supplier. */
 export function stockMoveEntry(
-  i: { type: string; date: string; qty: string; price: string; amount: string; counted: string; onHand: number; module: string; flockId: string | null; supplier: string; notes: string },
+  i: {
+    type: string;
+    date: string;
+    qty: string;
+    counted: string;
+    onHand: number;
+    module: string;
+    flockId: string | null;
+    notes: string;
+    /** Returns: what the goods were worth, and whether that comes off the due or the money came back. */
+    amount?: string;
+    refund?: "credit" | "cash";
+    supplier?: PickedSupplier;
+  },
   today: string,
 ):
   | { ok: true; entry: StockMoveEntry }
   | { ok: true; entry: null }
-  | Err<"rec.err.date" | "rec.err.future" | "sale.err.qty" | "stock.err.count" | "entry.err.number"> {
+  | Err<"rec.err.date" | "rec.err.future" | "stock.err.count" | "sale.err.qty" | "entry.err.number" | "sup.errPick" | "stock.errReturnValue"> {
   if (!isDate(i.date)) return { ok: false, error: "rec.err.date" };
   if (i.date > today) return { ok: false, error: "rec.err.future" };
-  const type = i.type === "use" || i.type === "adjust" ? i.type : "purchase";
+  const type = i.type === "adjust" || i.type === "return" ? i.type : "use";
   let quantity: number;
   if (type === "adjust") {
     const counted = parseNumber(i.counted);
-    if (counted === null || !Number.isFinite(counted) || counted < 0) return { ok: false, error: "stock.err.count" };
+    if (counted === null || !Number.isFinite(counted)) return { ok: false, error: "stock.err.count" };
     quantity = Math.round((counted - i.onHand) * 1000) / 1000;
     if (quantity === 0) return { ok: true, entry: null };
   } else {
@@ -574,14 +597,14 @@ export function stockMoveEntry(
     if (q === null || !Number.isFinite(q) || q <= 0) return { ok: false, error: "sale.err.qty" };
     quantity = q;
   }
-  let unitCost: number | null = null;
-  let totalCost: number | null = null;
-  if (type === "purchase") {
-    const price = optionalNumber(i.price);
-    const amount = optionalNumber(i.amount);
-    if (!price.ok || !amount.ok) return { ok: false, error: "entry.err.number" };
-    unitCost = price.v;
-    totalCost = price.v !== null ? Math.round(quantity * price.v * 100) / 100 : amount.v;
+  let total: number | null = null;
+  const supplier = type === "return" ? (i.supplier ?? null) : null;
+  if (type === "return") {
+    const amount = optionalNumber(i.amount ?? "");
+    if (!amount.ok) return { ok: false, error: "entry.err.number" };
+    total = amount.v;
+    if (i.refund === "credit" && !supplier) return { ok: false, error: "sup.errPick" };
+    if (i.refund === "credit" && !total) return { ok: false, error: "stock.errReturnValue" };
   }
   return {
     ok: true,
@@ -589,14 +612,97 @@ export function stockMoveEntry(
       move_date: i.date,
       move_type: type,
       quantity,
-      unit_cost: unitCost,
-      total_cost: totalCost,
+      total_cost: total,
       module: type === "use" && (STOCK_SECTIONS as readonly string[]).includes(i.module) ? i.module : null,
       flock_id: type === "use" ? i.flockId : null,
-      supplier: type === "purchase" ? i.supplier.trim() || null : null,
+      supplier: supplier?.name ?? null,
+      supplier_id: supplier?.id ?? null,
+      paid_amount: supplier && total !== null ? (i.refund === "credit" ? 0 : total) : null,
       notes: i.notes.trim() || null,
     },
   };
+}
+
+export type PurchaseLine = { itemId: string; qty: string; price: string; amount: string; expiry: string };
+export type PurchaseEntry = {
+  item_id: string;
+  move_date: string;
+  quantity: number;
+  unit_cost: number | null;
+  total_cost: number | null;
+  supplier: string | null;
+  supplier_id: string | null;
+  paid_amount: number | null;
+  due_date: string | null;
+  expiry_date: string | null;
+  photo_path: string | null;
+  notes: string | null;
+};
+
+/** A line's total: quantity × price, or the total typed (null when neither is there yet). */
+export function purchaseTotal(l: Pick<PurchaseLine, "qty" | "price" | "amount">) {
+  const q = parseNumber(l.qty);
+  const p = parseNumber(l.price);
+  if (p !== null) return q !== null && Number.isFinite(q) && Number.isFinite(p) ? cents(q * p) : null;
+  const a = parseNumber(l.amount);
+  return a !== null && Number.isFinite(a) ? a : null;
+}
+
+/** One or more items bought together: the money paid is shared out line by line, the rest is owed. */
+export function purchaseEntries(
+  i: { date: string; lines: PurchaseLine[]; mode: PayMode; paid: string; supplier: PickedSupplier; dueDate: string; notes: string; photoPath: string | null },
+  today: string,
+): { ok: true; rows: PurchaseEntry[] } | Err<"rec.err.date" | "rec.err.future" | "stock.err.item" | "sale.err.qty" | "entry.err.number" | "sup.errNeeded" | "sup.err.price" | "sup.errPaid"> {
+  if (!isDate(i.date)) return { ok: false, error: "rec.err.date" };
+  if (i.date > today) return { ok: false, error: "rec.err.future" };
+  const lines: { item: string; qty: number; unit: number | null; total: number | null; expiry: string | null }[] = [];
+  for (const l of i.lines) {
+    if (!l.itemId) return { ok: false, error: "stock.err.item" };
+    const qty = parseNumber(l.qty);
+    if (qty === null || !Number.isFinite(qty) || qty <= 0) return { ok: false, error: "sale.err.qty" };
+    const price = optionalNumber(l.price);
+    const amount = optionalNumber(l.amount);
+    if (!price.ok || !amount.ok) return { ok: false, error: "entry.err.number" };
+    if (l.expiry && !isDate(l.expiry)) return { ok: false, error: "rec.err.date" };
+    lines.push({ item: l.itemId, qty, unit: price.v, total: price.v !== null ? cents(qty * price.v) : amount.v, expiry: l.expiry || null });
+  }
+  if (i.mode !== "full" && !i.supplier) return { ok: false, error: "sup.errNeeded" };
+  if (i.mode !== "full" && lines.some((l) => l.total === null)) return { ok: false, error: "sup.err.price" };
+  if (i.mode !== "full" && i.dueDate && !isDate(i.dueDate)) return { ok: false, error: "rec.err.date" };
+  const totals = lines.map((l) => l.total ?? 0);
+  const paid = purchasePaid(i.mode, cents(totals.reduce((s, x) => s + x, 0)), parseNumber(i.paid));
+  if (paid === null) return { ok: false, error: "sup.errPaid" };
+  const shares = splitPaid(totals, paid);
+  return {
+    ok: true,
+    rows: lines.map((l, n) => ({
+      item_id: l.item,
+      move_date: i.date,
+      quantity: l.qty,
+      unit_cost: l.unit,
+      total_cost: l.total,
+      supplier: i.supplier?.name ?? null,
+      supplier_id: i.supplier?.id ?? null,
+      paid_amount: i.supplier && l.total !== null ? shares[n] : null,
+      due_date: i.mode !== "full" && i.dueDate && l.total !== null && shares[n] < l.total ? i.dueDate : null,
+      expiry_date: l.expiry,
+      photo_path: i.photoPath,
+      notes: i.notes.trim() || null,
+    })),
+  };
+}
+
+export type SupplierEntry = { name: string; phone: string | null; opening_due: number; notes: string | null };
+
+/** A shop or trader stock is bought from. What was owed before may be negative (paid in advance). */
+export function supplierEntry(i: { name: string; phone: string; opening: string; notes: string }): { ok: true; entry: SupplierEntry } | Err<"sup.errName" | "entry.err.number"> {
+  const name = i.name.trim().slice(0, 80);
+  if (!name) return { ok: false, error: "sup.errName" };
+  const typed = i.opening.trim();
+  const minus = /^[-−]/.test(typed);
+  const opening = parseNumber(minus ? typed.slice(1) : typed);
+  if (opening !== null && !Number.isFinite(opening)) return { ok: false, error: "entry.err.number" };
+  return { ok: true, entry: { name, phone: i.phone.trim().slice(0, 20) || null, opening_due: opening ? cents(minus ? -opening : opening) : 0, notes: i.notes.trim() || null } };
 }
 
 /** Days of stock left at the last 30 days' rate of use (null when nothing was used). */

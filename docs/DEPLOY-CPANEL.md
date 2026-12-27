@@ -248,6 +248,6 @@ npx supabase db push
 
 একই zip VPS-এ (DigitalOcean, Hetzner, Contabo) চলে। Extract করে environment variables দিন, তারপর চালান:
 ```bash
-PORT=3000 HOSTNAME=127.0.0.1 pm2 start server.js --name farmflows
+PORT=3000 HOSTNAME=localhost pm2 start server.js --name farmflows
 ```
-সামনে Nginx দিয়ে `https://yourdomain.com` থেকে `127.0.0.1:3000`-এ proxy করুন, আর cron বসান `crontab -e` দিয়ে (ধাপ ৮-এর মতো)। Shared cPanel-এর চেয়ে এটা বেশি নির্ভরযোগ্য।
+সামনে Nginx দিয়ে `https://yourdomain.com` থেকে `http://localhost:3000`-এ proxy করুন (`HOSTNAME`-এ `127.0.0.1` দেবেন না, দিলে ইংরেজি পাতাগুলো খোলে না), আর cron বসান `crontab -e` দিয়ে (ধাপ ৮-এর মতো)। Shared cPanel-এর চেয়ে এটা বেশি নির্ভরযোগ্য।

@@ -45,6 +45,8 @@ import { isOnline, onReconnect } from "./net";
 import { addDays, monthRange, shiftMonth } from "./records";
 import { fetchReminders } from "./reminders";
 import { daysInMonth } from "./staff";
+import { fetchSuppliers } from "./suppliers";
+import type { SupplierPayment } from "./trade";
 import { supabase } from "./supabase";
 import { fetchToolRows } from "./tool-params";
 
@@ -177,6 +179,7 @@ async function run({ farm, role }: Membership, locale: Locale) {
       ? [
           keep(`buyers.${f}`, () => fetchBuyers(f)),
           keep(`stock.${f}`, () => fetchStock(f)),
+          keep(`suppliers.${f}`, () => fetchSuppliers(f)),
         ]
       : []),
     keep(`today.${f}.${today}.${Number(dairy)}${Number(birds)}`, () =>
@@ -344,12 +347,10 @@ async function run({ farm, role }: Membership, locale: Locale) {
 
     // Stock moves per item.
     await part(async () => {
-      const moves = await every<StockMove & { item_id: string }>((a, b) =>
+      const moves = await every<StockMove>((a, b) =>
         supabase
           .from("inventory_moves")
-          .select(
-            "id, item_id, move_date, move_type, quantity, total_cost, supplier, notes, log_id, flock_id",
-          )
+          .select("*")
           .eq("farm_id", f)
           .gte("move_date", start)
           .order("move_date", { ascending: false })
@@ -361,8 +362,29 @@ async function run({ farm, role }: Membership, locale: Locale) {
       for (const [id, list] of byItem)
         writeCache(
           `moves.${id}`,
-          list.slice(0, 40).map(({ item_id: _i, ...m }) => m),
+          list.slice(0, 40),
         );
+      // Each supplier's purchases, returns and payments.
+      const pays = await every<SupplierPayment>((a, b) =>
+        supabase
+          .from("supplier_payments")
+          .select("*")
+          .eq("farm_id", f)
+          .gte("pay_date", start)
+          .order("pay_date", { ascending: false })
+          .order("id")
+          .range(a, b),
+      );
+      const bySupplier = group(
+        moves.filter((m) => m.supplier_id),
+        (m) => m.supplier_id as string,
+      );
+      const paid = group(pays, (p) => p.supplier_id);
+      for (const id of new Set([...bySupplier.keys(), ...paid.keys()]))
+        writeCache(`supplier.${id}`, {
+          moves: (bySupplier.get(id) ?? []).slice(0, 100),
+          payments: (paid.get(id) ?? []).slice(0, 100),
+        });
     });
 
     // Money this month and last, and the reports.

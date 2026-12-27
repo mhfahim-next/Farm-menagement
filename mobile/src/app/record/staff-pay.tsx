@@ -15,7 +15,7 @@ import { inputRadius } from "@/lib/theme";
 
 /** Salary, an advance or a bonus paid to a worker for a month. It goes into the farm's expenses. */
 export default function StaffPayForm() {
-  const params = useLocalSearchParams<{ staff: string; month?: string; amount?: string }>();
+  const params = useLocalSearchParams<{ staff: string; month?: string; amount?: string; type?: string }>();
   const { t, month: monthName } = usePrefs();
   const farm = useSession().current?.farm;
   const month = params.month && /^\d{4}-\d{2}$/.test(params.month) ? params.month : farmToday().slice(0, 7);
@@ -23,7 +23,8 @@ export default function StaffPayForm() {
   const person = (data?.staff ?? []).find((s) => s.id === params.staff);
   const toast = useToast();
   const { save } = useOutbox();
-  const [type, setType] = useState("salary");
+  // The worker's screen opens this from "Paid salary" or "Gave advance".
+  const [type, setType] = useState(params.type === "advance" || params.type === "bonus" ? params.type : "salary");
   const [amount, setAmount] = useState(params.amount ?? "");
   const [paidOn, setPaidOn] = useState(farmToday());
   const [note, setNote] = useState("");

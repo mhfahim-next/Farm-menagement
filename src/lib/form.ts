@@ -35,6 +35,8 @@ export function wrongFarm(fd: FormData, farmId: string) {
 const RULE_MESSAGES: Record<string, Parameters<I18n["t"]>[0]> = {
   "Set the weight of one unit (kg) for this stock item first.": "stock.errUnitKg",
   "Unknown stock item.": "stock.errPickItem",
+  "Enter how much was taken from the stock.": "health.errStockQty",
+  "Unknown supplier.": "sup.errPick",
   "Unknown buyer.": "sales.errBuyer",
   "Unknown animal type.": "cattle.typeUnknown",
   "This animal type is no longer available.": "cattle.typeHidden",

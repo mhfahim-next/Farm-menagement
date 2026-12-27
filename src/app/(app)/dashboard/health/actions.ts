@@ -9,6 +9,12 @@ import { getI18n } from "@/lib/i18n/server";
 import { today } from "@/lib/format";
 import type { ActionState, HealthRecord } from "@/lib/types";
 
+/** What was taken from the stock for each animal; nothing is sent when no item was picked. */
+function stockFields(formData: FormData) {
+  const item = str(formData, "stock_item_id");
+  return item ? { stock_item_id: item, stock_qty: num(formData, "stock_qty") } : null;
+}
+
 /** Records one vaccine / pesticide / treatment for one or many animals. */
 export async function recordHealth(_: ActionState, formData: FormData): Promise<ActionState> {
   const { supabase, farm, role } = await requireFarm();
@@ -44,6 +50,7 @@ export async function recordHealth(_: ActionState, formData: FormData): Promise<
     vet_name: str(formData, "vet_name"),
     cost: num(formData, "cost"),
     withdrawal_until: str(formData, "withdrawal_until"),
+    ...stockFields(formData),
   }));
 
   const { error } = await supabase.from("health_records").insert(rows);
@@ -72,9 +79,12 @@ export async function updateHealth(_: ActionState, formData: FormData): Promise<
   const interval = int(formData, "interval_days");
   if (interval !== null && interval <= 0) return { error: t("health.intervalMin") };
 
+  // The form only has the stock field for people who can use the stock.
+  const stock = formData.has("stock_item_id") ? (stockFields(formData) ?? { stock_item_id: null, stock_qty: null }) : null;
   const { data, error } = await supabase
     .from("health_records")
     .update({
+      ...stock,
       record_date: recordDate,
       record_type: type,
       description: str(formData, "description") ?? product,

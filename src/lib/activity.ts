@@ -14,6 +14,8 @@ export const ACTIVITY_ENTITIES = [
   "buyer_payments",
   "inventory_items",
   "inventory_moves",
+  "suppliers",
+  "supplier_payments",
   "flocks",
   "flock_daily_logs",
   "flock_health_records",
@@ -61,6 +63,7 @@ export function activityHref(row: Pick<ActivityRow, "entity" | "action" | "recor
   if (staff && !(row.entity === "staff" && row.action === "delete")) return `/dashboard/staff/${staff}`;
   const item = row.entity === "inventory_items" ? row.record_id : str(row.info.item_id);
   if (item && !(row.entity === "inventory_items" && row.action === "delete")) return `/dashboard/inventory/${item}`;
+  if (row.entity === "suppliers") return row.action !== "delete" && row.record_id ? `/dashboard/inventory/suppliers/${row.record_id}` : null;
   if (row.entity === "farm_members" || row.entity === "farm_invites") return "/dashboard/settings";
   return null;
 }

@@ -4,7 +4,9 @@ import { Badge, ButtonLink, Card, EmptyState, PageHeader, StatCard, Table, Td } 
 import { MANAGERS, requireRole } from "@/lib/auth";
 import { today } from "@/lib/format";
 import { getI18n } from "@/lib/i18n/server";
-import { isMonth, payroll, workDaysSoFar, type AttendanceStatus } from "@/lib/staff";
+import { isMonth, type AttendanceStatus } from "@/lib/staff";
+import { loadStaffLedgers } from "@/lib/staff-ledger-data";
+import { BalanceBadge } from "./balance-badge";
 
 export async function generateMetadata(): Promise<Metadata> {
   const { t } = await getI18n();
@@ -17,27 +19,23 @@ export default async function StaffPage() {
   const month = today().slice(0, 7);
   if (!isMonth(month)) throw new Error("bad month");
 
-  const [staffRes, attRes, payRes, todayRes] = await Promise.all([
+  const [staffRes, paidRes, todayRes] = await Promise.all([
     supabase.from("staff").select("*").eq("farm_id", farm.id).order("active", { ascending: false }).order("name"),
-    supabase.from("staff_attendance").select("staff_id, status").eq("farm_id", farm.id).gte("att_date", `${month}-01`).lte("att_date", `${month}-31`),
-    supabase.from("staff_payments").select("staff_id, pay_type, amount").eq("farm_id", farm.id).eq("pay_month", `${month}-01`),
+    // Money handed out this calendar month, whatever month it was for.
+    supabase.from("staff_payments").select("amount").eq("farm_id", farm.id).gte("paid_on", `${month}-01`).lte("paid_on", `${month}-31`),
     supabase.from("staff_attendance").select("staff_id, status").eq("farm_id", farm.id).eq("att_date", today()),
   ]);
   const staff = staffRes.data ?? [];
   const todayStatus = new Map((todayRes.data ?? []).map((a) => [a.staff_id, a.status as AttendanceStatus]));
+  const ledgers = await loadStaffLedgers(supabase, farm.id, staff, today());
 
-  const rows = staff.map((s) => {
-    const p = payroll(
-      Number(s.monthly_salary),
-      month,
-      (attRes.data ?? []).filter((a) => a.staff_id === s.id) as { status: AttendanceStatus }[],
-      (payRes.data ?? []).filter((x) => x.staff_id === s.id) as { pay_type: "salary" | "advance" | "bonus"; amount: number }[],
-      workDaysSoFar(month, today(), s.join_date),
-    );
-    return { s, p };
-  });
+  const rows = staff.map((s) => ({ s, balance: ledgers.get(s.id)?.balance ?? 0 }));
   const active = rows.filter((r) => r.s.active);
   const money = (n: number) => f.money(n, farm.currency);
+  // Everyone counts here, also workers who left with money still owed either way.
+  const totalDue = rows.reduce((sum, r) => sum + Math.max(0, r.balance), 0);
+  const totalAdvance = rows.reduce((sum, r) => sum + Math.max(0, -r.balance), 0);
+  const paidThisMonth = (paidRes.data ?? []).reduce((sum, p) => sum + Number(p.amount), 0);
 
   return (
     <>
@@ -53,22 +51,22 @@ export default async function StaffPage() {
       />
 
       <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
-        <StatCard label={t("staff.activeCount")} value={f.number(active.length)} />
-        <StatCard label={t("staff.monthlyBill")} value={money(active.reduce((s, r) => s + Number(r.s.monthly_salary), 0))} />
-        <StatCard label={t("staff.paidThisMonth")} value={money(active.reduce((s, r) => s + r.p.paid + r.p.bonus, 0))} />
+        <StatCard label={t("staff.totalDue")} value={money(totalDue)} tone={totalDue > 0 ? "bad" : "good"} hint={t("staff.totalDueHint")} />
+        <StatCard label={t("staff.totalAdvance")} value={money(totalAdvance)} tone={totalAdvance > 0 ? "warn" : "default"} hint={t("staff.totalAdvanceHint")} />
+        <StatCard label={t("staff.paidThisMonth")} value={money(paidThisMonth)} />
         <StatCard
-          label={t("staff.dueThisMonth")}
-          value={money(active.reduce((s, r) => s + Math.max(0, r.p.balance), 0))}
-          tone={active.some((r) => r.p.balance > 0) ? "bad" : "good"}
+          label={t("staff.activeCount")}
+          value={f.number(active.length)}
+          hint={t("staff.monthlyBillHint", { amount: money(active.reduce((sum, r) => sum + Number(r.s.monthly_salary), 0)) })}
         />
       </div>
 
-      <Card className="mt-6" title={t("staff.listTitle")} description={t("staff.monthNote", { month: f.date(`${month}-01`) })}>
+      <Card className="mt-6" title={t("staff.listTitle")} description={t("staff.balanceNote")}>
         {rows.length === 0 ? (
           <EmptyState title={t("staff.emptyTitle")}>{t("staff.emptyBody")}</EmptyState>
         ) : (
-          <Table head={[t("staff.colName"), t("staff.colModule"), t("staff.colSalary"), t("staff.colToday"), t("staff.colDue")]}>
-            {rows.map(({ s, p }) => {
+          <Table head={[t("staff.colName"), t("staff.colModule"), t("staff.colSalary"), t("staff.colToday"), t("staff.colBalance")]}>
+            {rows.map(({ s, balance }) => {
               const st = todayStatus.get(s.id);
               return (
                 <ClickRow key={s.id} href={`/dashboard/staff/${s.id}`}>
@@ -78,6 +76,10 @@ export default async function StaffPage() {
                       {[s.position ? o("staff_position", s.position) : null, s.phone].filter(Boolean).join(" · ") || "—"}
                     </span>
                     {!s.active && <Badge tone="default">{t("staff.inactive")}</Badge>}
+                    {/* On a phone the table scrolls sideways; keep the balance in sight. */}
+                    <span className="mt-1 block sm:hidden">
+                      <BalanceBadge balance={balance} money={money} t={t} />
+                    </span>
                   </Td>
                   <Td>{t(`staff.module.${s.module as "dairy" | "layer" | "both"}`)}</Td>
                   <Td className="tabular-nums">{money(Number(s.monthly_salary))}</Td>
@@ -90,12 +92,8 @@ export default async function StaffPage() {
                       <span className="text-xs text-stone-400">—</span>
                     )}
                   </Td>
-                  <Td className="tabular-nums">
-                    {s.active ? (
-                      <span className={p.balance > 0 ? "font-medium text-red-600" : "text-stone-700"}>{money(Math.max(0, p.balance))}</span>
-                    ) : (
-                      "—"
-                    )}
+                  <Td>
+                    <BalanceBadge balance={balance} money={money} t={t} />
                   </Td>
                 </ClickRow>
               );

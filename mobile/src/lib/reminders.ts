@@ -30,6 +30,11 @@ export async function markDone(userId: string, farmId: string, key: string) {
 export function appRoute(href: string): string | null {
   const animal = /\/dashboard\/cattle\/([0-9a-f-]{36})/i.exec(href);
   if (animal) return `/animal/${animal[1]}`;
+  const supplier = /\/dashboard\/inventory\/suppliers\/([0-9a-f-]{36})/i.exec(href);
+  if (supplier) return `/supplier/${supplier[1]}`;
+  const item = /\/dashboard\/inventory\/([0-9a-f-]{36})/i.exec(href);
+  if (item) return `/stock/${item[1]}`;
+  if (/\/dashboard\/inventory/.test(href)) return "/stock";
   if (/\/dashboard\/sales/.test(href)) return "/sales";
   if (/\/dashboard\/(milk|flocks|quick)/.test(href)) return "/entry";
   return null;

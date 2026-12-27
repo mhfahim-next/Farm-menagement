@@ -31,6 +31,8 @@ export const activity = {
   "act.entity.buyer_payments": "Buyer payment",
   "act.entity.inventory_items": "Stock item",
   "act.entity.inventory_moves": "Stock in / out",
+  "act.entity.suppliers": "Supplier",
+  "act.entity.supplier_payments": "Supplier payment",
   "act.entity.flocks": "Flock",
   "act.entity.flock_daily_logs": "Flock daily log",
   "act.entity.flock_health_records": "Flock health",

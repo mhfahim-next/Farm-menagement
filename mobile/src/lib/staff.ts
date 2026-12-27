@@ -78,3 +78,105 @@ export function payroll(
     balance: Math.round((payable - paid) * 100) / 100,
   };
 }
+
+// ---------------------------------------------------------------------------
+// Running account: every month from a starting month, carried forward
+// ---------------------------------------------------------------------------
+
+export type LedgerMonth = {
+  month: string;
+  /** Salary earned that month, after absences (part of the month if joined or left in it). */
+  earned: number;
+  deduction: number;
+  absent: number;
+  halfDays: number;
+  /** Salary + advances paid for the month (bonus not included). */
+  paid: number;
+  bonus: number;
+  /** Running balance at the end of the month: + still owed to the worker, − taken in advance. */
+  closing: number;
+  current: boolean;
+};
+
+export type Ledger = {
+  /** First month counted (YYYY-MM). */
+  start: string;
+  opening: number;
+  months: LedgerMonth[];
+  /** + the farm owes the worker this much; − the worker has taken this much in advance. */
+  balance: number;
+};
+
+const round2 = (n: number) => Math.round(n * 100) / 100;
+
+function nextMonth(month: string) {
+  const [y, m] = month.split("-").map(Number);
+  return m === 12 ? `${y + 1}-01` : `${y}-${String(m + 1).padStart(2, "0")}`;
+}
+
+/**
+ * First month of the account: the one the owner chose, otherwise the month of the
+ * first payment noted (or this month), never before the worker joined.
+ */
+export function ledgerStart(opts: { chosen?: string | null; joinDate: string; firstPayMonth?: string | null; today: string }) {
+  const now = opts.today.slice(0, 7);
+  const joined = opts.joinDate.slice(0, 7);
+  let start = opts.chosen?.slice(0, 7) ?? (opts.firstPayMonth && opts.firstPayMonth.slice(0, 7) < now ? opts.firstPayMonth.slice(0, 7) : now);
+  if (start < joined) start = joined;
+  return start;
+}
+
+export function staffLedger(opts: {
+  monthlySalary: number;
+  start: string;
+  today: string;
+  joinDate: string;
+  leftDate?: string | null;
+  opening?: number;
+  /** Days not present (present days need not be stored). */
+  absences: { att_date: string; status: AttendanceStatus }[];
+  payments: { pay_month: string; pay_type: "salary" | "advance" | "bonus"; amount: number }[];
+}): Ledger {
+  const opening = round2(Number(opts.opening ?? 0));
+  const nowMonth = opts.today.slice(0, 7);
+  const leftMonth = opts.leftDate?.slice(0, 7);
+  // A worker who left stops at their last month; a start after today shows nothing yet.
+  const end = leftMonth && leftMonth < nowMonth ? leftMonth : nowMonth;
+  const months: LedgerMonth[] = [];
+  let balance = opening;
+
+  for (let m = opts.start; m <= end; m = nextMonth(m)) {
+    const last = m === end;
+    const pay = opts.payments.filter((p) => {
+      const pm = p.pay_month.slice(0, 7);
+      // Money noted for a later month (an advance on next month's pay) shows in the last row.
+      return pm === m || (last && pm > m);
+    });
+    const p = payroll(
+      opts.monthlySalary,
+      m,
+      opts.absences.filter((a) => a.att_date.slice(0, 7) === m),
+      pay,
+    );
+    // Joined or left part-way through: only the days in between are paid.
+    const days = daysInMonth(m);
+    const firstDay = opts.joinDate.slice(0, 7) === m ? Number(opts.joinDate.slice(8, 10)) : 1;
+    const lastDay = leftMonth === m ? Number(opts.leftDate!.slice(8, 10)) : days;
+    const share = Math.max(0, lastDay - firstDay + 1) / days;
+    const earned = share < 1 ? round2(Math.max(0, opts.monthlySalary * share - p.deduction)) : p.payable;
+    balance = round2(balance + earned - p.paid);
+    months.push({
+      month: m,
+      earned,
+      deduction: p.deduction,
+      absent: p.absent,
+      halfDays: p.halfDays,
+      paid: p.paid,
+      bonus: p.bonus,
+      closing: balance,
+      current: m === nowMonth,
+    });
+  }
+  // Payments for months before the start are covered by the opening balance.
+  return { start: opts.start, opening, months, balance };
+}

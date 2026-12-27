@@ -9,16 +9,16 @@ import { uuid } from "./records";
 
 export type PhotoSource = "camera" | "library";
 
-/** The chosen photo, ready to upload; null when cancelled or not allowed. */
-export async function pickPhoto(source: PhotoSource): Promise<string | null> {
+/** The chosen photo, ready to upload; null when cancelled or not allowed. A receipt is kept whole and larger, so it can be read. */
+export async function pickPhoto(source: PhotoSource, receipt = false): Promise<string | null> {
   // The system photo picker needs no permission (and the app doesn't ask for the
   // photo library, which Google Play only allows for gallery-type apps); the camera does.
   if (source === "camera" && !(await ImagePicker.requestCameraPermissionsAsync()).granted) return null;
-  const options: ImagePicker.ImagePickerOptions = { mediaTypes: ["images"], allowsEditing: true, aspect: [4, 3], quality: 0.9 };
+  const options: ImagePicker.ImagePickerOptions = { mediaTypes: ["images"], quality: 0.9, ...(receipt ? {} : { allowsEditing: true, aspect: [4, 3] as [number, number] }) };
   const res = source === "camera" ? await ImagePicker.launchCameraAsync(options) : await ImagePicker.launchImageLibraryAsync(options);
   const uri = res.canceled ? null : res.assets[0]?.uri;
   if (!uri) return null;
-  const small = await manipulateAsync(uri, [{ resize: { width: 1024 } }], { compress: 0.7, format: SaveFormat.JPEG });
+  const small = await manipulateAsync(uri, [{ resize: { width: receipt ? 1400 : 1024 } }], { compress: 0.7, format: SaveFormat.JPEG });
   return small.uri;
 }
 
@@ -32,6 +32,20 @@ export async function uploadPhoto(bucket: "animal-photos" | "avatars", folder: s
   const { error } = await supabase.storage.from(bucket).upload(path, body, { contentType: "image/jpeg", upsert: Boolean(name) });
   if (error) throw new Error(error.message);
   return path;
+}
+
+/** Uploads a receipt to the path its purchase already names; one that arrived earlier is fine. */
+export async function uploadReceipt(uri: string, path: string) {
+  const body = await (await fetch(uri)).arrayBuffer();
+  const { error } = await supabase.storage.from("receipts").upload(path, body, { contentType: "image/jpeg" });
+  if (error && !/exists|duplicate/i.test(error.message)) throw error;
+}
+
+/** Deletes a receipt's photo once no purchase uses it (lines bought together share one). */
+export async function dropReceipt(farmId: string, path: unknown) {
+  if (typeof path !== "string" || !path) return;
+  const { count, error } = await supabase.from("inventory_moves").select("id", { count: "exact", head: true }).eq("farm_id", farmId).eq("photo_path", path);
+  if (!error && count === 0) await supabase.storage.from("receipts").remove([path]).catch(() => {});
 }
 
 /**

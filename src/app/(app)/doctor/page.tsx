@@ -1,7 +1,8 @@
 import type { Metadata } from "next";
 import { ConfirmForm } from "@/components/confirm-form";
+import { PendingButton } from "@/components/pending-button";
 import { InviteList, type PendingInvite } from "@/components/invite-list";
-import { Badge, Button, Card, EmptyState, PageHeader, StatCard, Table, Td } from "@/components/ui";
+import { Badge, Card, EmptyState, PageHeader, StatCard, Table, Td } from "@/components/ui";
 import { requireDoctor } from "@/lib/auth";
 import { today } from "@/lib/format";
 import { dueItems } from "@/lib/health";
@@ -89,9 +90,9 @@ export default async function DoctorConsolePage() {
                 <Td className="text-right">
                   <span className="inline-flex items-start gap-2">
                     <form action={switchFarm.bind(null, farm.id)}>
-                      <Button type="submit" variant="secondary" className="px-3 py-1.5" data-testid={`open-farm-${farm.id}`}>
+                      <PendingButton variant="secondary" className="px-3 py-1.5" data-testid={`open-farm-${farm.id}`}>
                         {t("doctor.open")}
-                      </Button>
+                      </PendingButton>
                     </form>
                     <ConfirmForm
                       action={leaveFarmById}

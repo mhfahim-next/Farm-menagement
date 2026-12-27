@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { HealthForm } from "@/components/health-form";
 import { ButtonLink, Card, EmptyState, PageHeader } from "@/components/ui";
 import { requireWriter } from "@/lib/auth";
+import { healthStock } from "@/lib/health-stock";
 import { milkingCategories } from "@/lib/cattle";
 import { today } from "@/lib/format";
 import { getI18n } from "@/lib/i18n/server";
@@ -16,7 +17,7 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 export default async function NewHealthPage({ searchParams }: PageProps<"/dashboard/health/new">) {
-  const { supabase, farm } = await requireWriter();
+  const { supabase, farm, role } = await requireWriter();
   if (!keepsAnimals(farm)) notFound();
   const { t, o, rows, options } = await getI18n();
   const { type } = await searchParams;
@@ -28,6 +29,7 @@ export default async function NewHealthPage({ searchParams }: PageProps<"/dashbo
     .eq("status", "active")
     .is("deleted_at", null)
     .order("tag_number");
+  const stock = await healthStock(supabase, farm.id, role);
   const active = data ?? [];
   const milking = milkingCategories(rows);
 
@@ -48,6 +50,7 @@ export default async function NewHealthPage({ searchParams }: PageProps<"/dashbo
             currency={farm.currency}
             successHref={kind ? `/dashboard/health?type=${kind}` : "/dashboard/health"}
             defaultType={kind}
+            stock={stock}
             animals={active.map((c) => ({
               id: c.id,
               label: `${c.tag_number}${c.name ? ` · ${c.name}` : ""}`,

@@ -21,6 +21,8 @@ export const reminders: Record<keyof typeof en, string> = {
   "rem.breeding.calving_soon": "বাচ্চা হওয়ার সময় — {animal}",
   "rem.breeding.service_overdue": "বাচ্চা হওয়ার পর এখনও প্রজনন হয়নি — {animal}",
   "rem.lowStock": "স্টক কম: {item} ({left} আছে)",
+  "rem.expiry": "মেয়াদ দেখুন: {item} ({left} আছে)",
+  "rem.supplierDue": "{supplier}-কে {total} দেওয়ার কথা",
   "rem.buyerDue": "{n} জন ক্রেতার কাছে বাকি {total}",
   "rem.buyerDue_one": "১ জন ক্রেতার কাছে বাকি {total}",
   "rem.milkMissing": "আজকের দুধ এখনও লেখা হয়নি",

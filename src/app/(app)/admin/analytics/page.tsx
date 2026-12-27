@@ -130,7 +130,7 @@ export default async function AdminAnalyticsPage({ searchParams }: PageProps<"/a
   const sourceLabel = (s: string) => (s === "direct" ? t("analytics.source.direct") : s);
   const exportHref = (kind: string) => `/admin/analytics/export?kind=${kind}&days=${days}`;
   const exportLink = (kind: string) => (
-    <a href={exportHref(kind)} className="text-sm font-medium text-emerald-700 hover:underline" data-testid={`export-${kind}`}>
+    <a href={exportHref(kind)} download className="text-sm font-medium text-emerald-700 hover:underline" data-testid={`export-${kind}`}>
       ⬇ {t("analytics.exportCsv")}
     </a>
   );

@@ -129,3 +129,44 @@ describe("screens show what waits on the phone", () => {
     expect(overlay("animals.f", data, [])).toBe(data);
   });
 });
+
+describe("purchases and suppliers that wait", () => {
+  const move = (id: string, item_id: string, total_cost: number, paid_amount: number) => ({ id, item_id, move_type: "purchase", move_date: "2026-12-20", quantity: 2, unit_cost: null, total_cost, supplier_id: "s", supplier: "Rahim", paid_amount, photo_path: "f/p.jpg" });
+  const receipt = (): Store => {
+    const s = mem();
+    add(s, { ...base, kind: "insert", data: { table: "suppliers", row: { id: "s", name: "Rahim", phone: null, opening_due: 100 }, label: "x" } }, "1", 1);
+    add(s, { ...base, kind: "insert", data: { table: "inventory_moves", row: move("m1", "a", 500, 500), more: [move("m2", "b", 300, 0)], receipts: [{ uri: "file://1", path: "f/p.jpg" }], label: "x" } }, "2", 2);
+    return s;
+  };
+
+  test("a receipt's lines show at both items and in what is owed", () => {
+    const wait = readAll(receipt());
+    expect(overlay("suppliers.f", null, wait)).toMatchObject([{ id: "s", due: 400 }]);
+    expect(overlay("moves.b", null, wait)).toMatchObject([{ id: "m2", total_cost: 300 }]);
+    expect((overlay("supplier.s", null, wait) as { moves: unknown[] }).moves).toHaveLength(2);
+  });
+
+  test("correcting or deleting one line leaves the other", () => {
+    const s = receipt();
+    add(s, { ...base, kind: "update", data: { table: "inventory_moves", id: "m2", patch: { total_cost: 250 }, label: "x" } }, "3", 3);
+    add(s, { ...base, kind: "delete", data: { table: "inventory_moves", id: "m1", label: "x" } }, "4", 4);
+    const list = readAll(s);
+    expect(list).toHaveLength(2);
+    const e = list.find((x) => x.kind === "insert" && x.data.table === "inventory_moves");
+    expect(e?.kind === "insert" && [e.data.row.id, e.data.row.total_cost, e.data.more]).toEqual(["m2", 250, []]);
+    add(s, { ...base, kind: "delete", data: { table: "inventory_moves", id: "m2", label: "x" } }, "5", 5);
+    expect(readAll(s)).toHaveLength(1);
+  });
+
+  test("a payment, a return and medicine given to animals", () => {
+    const s = receipt();
+    add(s, { ...base, kind: "insert", data: { table: "supplier_payments", row: { id: "p", supplier_id: "s", pay_date: "2026-12-21", amount: 150, method: "cash", notes: null }, label: "x" } }, "3", 3);
+    add(s, { ...base, kind: "insert", data: { table: "inventory_moves", row: { ...move("r", "a", 50, 0), move_type: "return", quantity: 1 }, label: "x" } }, "4", 4);
+    add(s, { ...base, kind: "health", data: { cattle_ids: ["c1", "c2"], ids: ["h1", "h2"], record_date: "2026-12-21", record_type: "vaccination", product: "FMD", interval_days: null, next_due_date: null, cost: null, notes: null, stock_item_id: "a", stock_qty: 2, label: "x" } }, "5", 5);
+    const wait = readAll(s);
+    expect(overlay("suppliers.f", [], wait)).toMatchObject([{ due: 200 }]);
+    const item = { id: "a", name: "A", kind: "vaccine", unit: "dose", unit_kg: null, module: "dairy", low_stock: null, notes: null, archived: false, on_hand: 10, avg_cost: null, used_30d: 0, last_purchase: null };
+    // 10 + 2 bought − 1 returned − 2 animals × 2.
+    expect(overlay("stock.f", [item], wait)).toMatchObject([{ on_hand: 7 }]);
+  });
+});

@@ -108,10 +108,10 @@ export async function GET(request: NextRequest) {
     const { data: items } = await supabase.from("inventory_items").select("id, name, unit").eq("farm_id", farm.id);
     const itemOf = new Map((items ?? []).map((x) => [x.id, x]));
     const data = await fetchAll((a, b) => range("move_date")(base("inventory_moves")).range(a, b));
-    header = (["date", "item", "moveType", "quantity", "unit", "cost", "supplier", "notes"] as const).map((k) => col(`reports.col.${k}`));
+    header = (["date", "item", "moveType", "quantity", "unit", "cost", "paid", "supplier", "notes"] as const).map((k) => col(`reports.col.${k}`));
     rows = data.map((r) => {
       const item = itemOf.get(r.item_id as string);
-      const signed = r.move_type === "use" ? -Number(r.quantity) : Number(r.quantity);
+      const signed = r.move_type === "use" || r.move_type === "return" ? -Number(r.quantity) : Number(r.quantity);
       return [
         r.move_date as string,
         item?.name,
@@ -119,6 +119,7 @@ export async function GET(request: NextRequest) {
         signed,
         item ? t(`stock.unit.${item.unit as "kg"}`) : "",
         r.total_cost as number,
+        (r.paid_amount ?? r.total_cost) as number,
         r.supplier as string,
         r.notes as string,
       ];
@@ -126,7 +127,7 @@ export async function GET(request: NextRequest) {
   } else {
     const data = await fetchAll((a, b) => range("txn_date")(base("finance_ledger")).range(a, b));
     header = (["date", "type", "module", "category", "amount", "description", "source"] as const).map((k) => col(`reports.col.${k}`));
-    rows = data.map((r) => [r.txn_date as string, o("txn_type", r.txn_type as string), o("txn_module", r.module as string), o("finance_category", r.category as string), r.amount as number, r.description as string, t(`finance.source.${r.source as LedgerSource}`)]);
+    rows = data.map((r) => [r.txn_date as string, o("txn_type", r.txn_type as string), o("txn_module", r.module as string), o("finance_category", r.category as string), r.amount as number, r.description as string, t(r.source === "inventory" && Number(r.amount) < 0 ? "finance.source.inventoryReturn" : `finance.source.${r.source as LedgerSource}`)]);
   }
 
   const safeFarm = farm.name.replace(/[^\p{L}\p{N}]+/gu, "-").replace(/^-+|-+$/g, "").slice(0, 40) || "farm";

@@ -5,6 +5,7 @@ import { HealthForm } from "@/components/health-form";
 import { ConfirmForm } from "@/components/confirm-form";
 import { Card, PageHeader } from "@/components/ui";
 import { MANAGERS, requireWriter } from "@/lib/auth";
+import { healthStock } from "@/lib/health-stock";
 import { animalLabel } from "@/lib/cattle";
 import { today } from "@/lib/format";
 import { getI18n } from "@/lib/i18n/server";
@@ -43,7 +44,7 @@ export default async function EditHealthPage({ params }: PageProps<"/dashboard/h
         }
       />
       <Card className="max-w-xl">
-        <HealthForm action={updateHealth} today={today()} currency={farm.currency} record={record} />
+        <HealthForm action={updateHealth} today={today()} currency={farm.currency} record={record} stock={await healthStock(supabase, farm.id, role, record.stock_item_id)} />
       </Card>
       {MANAGERS.includes(role) && (
         <div className="mt-4 max-w-xl">
