@@ -59,6 +59,7 @@ export function ActionForm({
   fullWidthSubmit = false,
   successHref,
   offline,
+  submit,
   children,
 }: {
   action: (state: ActionState, formData: FormData) => Promise<ActionState>;
@@ -69,6 +70,11 @@ export function ActionForm({
   /** Go here after a successful save (used by the dedicated "add" pages). */
   successHref?: string;
   offline?: OfflineOptions;
+  /**
+   * Your own submit buttons in place of the single one, e.g. two buttons with
+   * name/value that save different kinds. The button pressed is sent with the form.
+   */
+  submit?: (pending: boolean) => ReactNode;
   children: ReactNode;
 }) {
   const router = useRouter();
@@ -121,7 +127,8 @@ export function ActionForm({
       className={className}
       onSubmit={(e) => {
         e.preventDefault();
-        const formData = new FormData(e.currentTarget);
+        const submitter = (e.nativeEvent as SubmitEvent).submitter;
+        const formData = new FormData(e.currentTarget, submitter instanceof HTMLButtonElement ? submitter : undefined);
         startTransition(() => dispatch(formData));
       }}
     >
@@ -131,15 +138,19 @@ export function ActionForm({
           {state.error}
         </p>
       )}
-      <div>
-        <SubmitButton
-          variant={submitVariant}
-          pending={pending}
-          className={fullWidthSubmit ? "w-full" : undefined}
-        >
-          {submitLabel}
-        </SubmitButton>
-      </div>
+      {submit ? (
+        submit(pending)
+      ) : (
+        <div>
+          <SubmitButton
+            variant={submitVariant}
+            pending={pending}
+            className={fullWidthSubmit ? "w-full" : undefined}
+          >
+            {submitLabel}
+          </SubmitButton>
+        </div>
+      )}
     </form>
   );
 }

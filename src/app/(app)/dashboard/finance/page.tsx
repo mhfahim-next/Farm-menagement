@@ -120,13 +120,14 @@ export default async function FinancePage({ searchParams }: PageProps<"/dashboar
                       )}
                       {x.source !== "manual" && (
                         <span className="mt-0.5 block">
-                          <Badge tone="blue">{t(`finance.source.${x.source}`)}</Badge>
+                          <Badge tone="blue">{t(x.source === "inventory" && Number(x.amount) < 0 ? "finance.source.inventoryReturn" : `finance.source.${x.source}`)}</Badge>
                         </span>
                       )}
                     </Td>
-                    <Td className={`text-right font-medium tabular-nums ${x.txn_type === "income" ? "text-emerald-700" : "text-red-600"}`}>
-                      {x.txn_type === "income" ? "+" : "−"}
-                      {money(Number(x.amount))}
+                    <Td className={`text-right font-medium tabular-nums ${(x.txn_type === "income") === Number(x.amount) >= 0 ? "text-emerald-700" : "text-red-600"}`}>
+                      {/* Goods returned to a supplier are a negative expense: money coming back. */}
+                      {(x.txn_type === "income") === Number(x.amount) >= 0 ? "+" : "−"}
+                      {money(Math.abs(Number(x.amount)))}
                     </Td>
                   </>
                 );

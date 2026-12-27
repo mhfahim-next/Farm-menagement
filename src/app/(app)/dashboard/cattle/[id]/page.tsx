@@ -7,6 +7,7 @@ import { ConfirmForm } from "@/components/confirm-form";
 import { DeleteButton } from "@/components/delete-animal";
 import { BreedingForm } from "@/components/breeding-form";
 import { ParentsFields } from "@/components/parents-fields";
+import { healthStock } from "@/lib/health-stock";
 import { HealthForm } from "@/components/health-form";
 import { LineChart } from "@/components/charts/line-chart";
 import { WeightForm } from "@/components/weight-form";
@@ -221,7 +222,7 @@ export default async function CattleDetailPage({ params }: PageProps<"/dashboard
       <div className="mt-6 grid gap-6 lg:grid-cols-2">
         <Card title={t("cattle.healthRecords")}>
           <ActionDisclosure label={t("cattle.recordHealth")} testId="record-health">
-            <HealthForm action={recordHealth} today={today()} currency={farm.currency} cattleId={cow.id} />
+            <HealthForm action={recordHealth} today={today()} currency={farm.currency} cattleId={cow.id} stock={await healthStock(supabase, farm.id, role)} />
           </ActionDisclosure>
           {dues.length > 0 && (
             <ul className="mb-4 grid gap-1.5">

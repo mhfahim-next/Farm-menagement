@@ -117,6 +117,8 @@ function App({ fontsReady }: { fontsReady: boolean }) {
               <Stack.Screen name="stock/[id]" options={{ animation: "slide_from_right" }} />
               <Stack.Screen name="staff/index" options={{ animation: "slide_from_right" }} />
               <Stack.Screen name="staff/[id]" options={{ animation: "slide_from_right" }} />
+              <Stack.Screen name="supplier/[id]" options={{ animation: "slide_from_right" }} />
+              <Stack.Screen name="supplier-account/[id]" options={{ animation: "slide_from_right" }} />
               <Stack.Screen name="team" options={{ animation: "slide_from_right" }} />
               <Stack.Screen name="reports" options={{ animation: "slide_from_right" }} />
               <Stack.Screen name="doctor" options={{ animation: "slide_from_right" }} />
@@ -136,6 +138,9 @@ function App({ fontsReady }: { fontsReady: boolean }) {
                 <Stack.Screen name="record/expense" />
                 <Stack.Screen name="record/stock-item" />
                 <Stack.Screen name="record/stock-move" />
+                <Stack.Screen name="record/purchase" />
+                <Stack.Screen name="record/supplier" />
+                <Stack.Screen name="record/supplier-pay" />
                 <Stack.Screen name="record/staff" />
                 <Stack.Screen name="record/staff-pay" />
                 <Stack.Screen name="staff/attendance" />

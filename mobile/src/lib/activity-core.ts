@@ -14,6 +14,8 @@ export const ACTIVITY_ENTITIES = [
   "buyer_payments",
   "inventory_items",
   "inventory_moves",
+  "suppliers",
+  "supplier_payments",
   "flocks",
   "flock_daily_logs",
   "flock_health_records",
@@ -62,6 +64,8 @@ export function activityRoute(row: Pick<ActivityRow, "entity" | "action" | "reco
   if (staff && !gone("staff")) return `/staff/${staff}`;
   const item = row.entity === "inventory_items" ? row.record_id : str(row.info.item_id);
   if (item && !gone("inventory_items")) return `/stock/${item}`;
+  const supplier = row.entity === "suppliers" ? row.record_id : str(row.info.supplier_id);
+  if (supplier && !gone("suppliers")) return `/supplier/${supplier}`;
   if (row.entity === "farm_members" || row.entity === "farm_invites") return "/team";
   return null;
 }

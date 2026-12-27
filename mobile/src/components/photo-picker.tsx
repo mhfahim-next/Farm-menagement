@@ -4,17 +4,17 @@ import { usePrefs } from "@/lib/prefs";
 import { pickPhoto, type PhotoSource } from "@/lib/photos";
 
 /** A photo with "Camera" and "Gallery" buttons (and "Remove" when there is one). */
-export function PhotoPicker({ uri, onPick, onRemove, round }: { uri: string | null; onPick: (uri: string) => void; onRemove?: () => void; round?: boolean }) {
+export function PhotoPicker({ uri, onPick, onRemove, round, receipt }: { uri: string | null; onPick: (uri: string) => void; onRemove?: () => void; round?: boolean; receipt?: boolean }) {
   const theme = useTheme();
   const { t } = usePrefs();
   const pick = async (s: PhotoSource) => {
-    const u = await pickPhoto(s).catch(() => null);
+    const u = await pickPhoto(s, receipt).catch(() => null);
     if (u) onPick(u);
   };
   return (
     <View style={styles.row}>
       <View style={[round ? styles.round : styles.box, { backgroundColor: theme.colors.surfaceVariant }]}>
-        {uri ? <Image source={{ uri }} style={StyleSheet.absoluteFill} resizeMode="cover" testID="photo-preview" /> : <Icon source={round ? "account" : "cow"} size={36} color={theme.colors.outline} />}
+        {uri ? <Image source={{ uri }} style={StyleSheet.absoluteFill} resizeMode="cover" testID="photo-preview" /> : <Icon source={round ? "account" : receipt ? "receipt" : "cow"} size={36} color={theme.colors.outline} />}
       </View>
       <View style={styles.buttons}>
         <Button mode="contained-tonal" icon="camera" compact onPress={() => pick("camera")} testID="photo-camera">

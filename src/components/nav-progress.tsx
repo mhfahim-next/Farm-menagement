@@ -7,9 +7,18 @@ import { DotsLoader } from "./velora/loaders";
 
 const EVENT = "farmflow:navigate";
 
-/** Tell the loading bar a navigation started (for router.push calls made in code). */
-export function announceNavigation() {
-  if (typeof window !== "undefined") window.dispatchEvent(new Event(EVENT));
+/**
+ * Tell the loading bar a navigation started (router.push calls and <Link>).
+ * Give `href` when it may be the page already open: that changes nothing, so
+ * the bar would have no arrival to wait for.
+ */
+export function announceNavigation(href?: string) {
+  if (typeof window === "undefined") return;
+  if (href !== undefined) {
+    const url = new URL(href, window.location.href);
+    if (url.pathname === window.location.pathname && url.search === window.location.search) return;
+  }
+  window.dispatchEvent(new Event(EVENT));
 }
 
 /**
@@ -37,6 +46,7 @@ export function NavProgress() {
       clearTimeout(timeout);
       timeout = setTimeout(() => setLoading(false), 20_000); // never get stuck
     };
+    // Plain <a> links. <Link> cancels the click itself and calls announceNavigation instead (see local-link).
     const onClick = (e: MouseEvent) => {
       if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
       const a = (e.target as Element | null)?.closest?.("a[href]") as HTMLAnchorElement | null;
@@ -46,10 +56,22 @@ export function NavProgress() {
       if (url.pathname === window.location.pathname && url.search === window.location.search) return;
       start();
     };
+    // Search and filter forms that load a new page. Downloads stay on this page: mark them data-download.
+    const onSubmit = (e: SubmitEvent) => {
+      const form = e.target as HTMLFormElement;
+      if (e.defaultPrevented || form.method !== "get" || form.hasAttribute("data-download")) return;
+      start();
+    };
+    // Back to a page the browser kept as it was, bar included.
+    const onShow = (e: PageTransitionEvent) => e.persisted && setLoading(false);
     document.addEventListener("click", onClick);
+    document.addEventListener("submit", onSubmit);
+    window.addEventListener("pageshow", onShow);
     window.addEventListener(EVENT, start);
     return () => {
       document.removeEventListener("click", onClick);
+      document.removeEventListener("submit", onSubmit);
+      window.removeEventListener("pageshow", onShow);
       window.removeEventListener(EVENT, start);
       clearTimeout(timeout);
     };

@@ -22,7 +22,9 @@ import type {
   Today,
   TxnRow,
 } from "./data";
-import type { OutboxEntry, Row } from "./outbox-core";
+import { rowsOf, type OutboxEntry, type Row } from "./outbox-core";
+import type { SupplierHistory } from "./suppliers";
+import { purchaseOwed, type Supplier, type SupplierPayment } from "./trade";
 
 type E = OutboxEntry;
 const str = (v: unknown) => (v === null || v === undefined ? null : String(v));
@@ -32,7 +34,7 @@ const num = (v: unknown) => Number(v ?? 0);
 function inserted(entries: E[], table: string): Row[] {
   const out: Row[] = [];
   for (const e of entries) {
-    if (e.kind === "insert" && e.data.table === table) out.push({ farm_id: e.farmId, ...e.data.row });
+    if (e.kind === "insert" && e.data.table === table) out.push(...rowsOf(e.data).map((r) => ({ farm_id: e.farmId, ...r })));
     if (table === "cattle" && e.kind === "animal" && e.data.isNew) out.push({ id: e.data.id, farm_id: e.farmId, status: "active", species: e.data.species ?? "cattle", photo_path: e.data.photo?.uri ?? null, ...e.data.row });
     if (table === "cattle" && e.kind === "breeding" && e.data.calf && e.data.calf_id) {
       out.push({ id: e.data.calf_id, farm_id: e.farmId, status: "active", date_of_birth: e.data.event_date, mother_id: e.data.cattle_id, ...e.data.calf });
@@ -321,10 +323,14 @@ function txns(list: TxnRow[], farmId: string, from: string, entries: E[]): TxnRo
 }
 
 /** What a stock move does to what is on hand (a count stores the difference). */
-const effect = (m: Row) => (m.move_type === "use" ? -num(m.quantity) : num(m.quantity));
+const effect = (m: Row) => (m.move_type === "use" || m.move_type === "return" ? -num(m.quantity) : num(m.quantity));
 
 function stock(list: StockItem[], entries: E[]): StockItem[] {
-  const moves = inserted(entries, "inventory_moves");
+  // Medicine taken for a treatment that waits counts as used too (the server adds that use itself).
+  const given: Row[] = entries.flatMap((e) =>
+    e.kind === "health" && e.data.stock_item_id ? [{ item_id: e.data.stock_item_id, move_type: "use", quantity: num(e.data.stock_qty) * e.data.cattle_ids.length }] : [],
+  );
+  const moves = [...inserted(entries, "inventory_moves"), ...given];
   const withItems = merge(list, "inventory_items", entries, (r) => ({
     id: String(r.id),
     name: String(r.name ?? ""),
@@ -354,20 +360,86 @@ function stock(list: StockItem[], entries: E[]): StockItem[] {
 
 function moves(list: StockMove[], itemId: string, entries: E[]): StockMove[] {
   const gone = deleted(entries, "inventory_moves");
+  const changed = patches(entries, "inventory_moves");
   const fresh = inserted(entries, "inventory_moves")
     .filter((m) => m.item_id === itemId && !list.some((x) => x.id === m.id))
-    .map((m) => ({
-      id: String(m.id),
-      move_date: String(m.move_date),
-      move_type: String(m.move_type),
-      quantity: num(m.quantity),
-      total_cost: m.total_cost === null || m.total_cost === undefined ? null : num(m.total_cost),
-      supplier: str(m.supplier),
-      notes: str(m.notes),
-      log_id: null,
-      flock_id: str(m.flock_id),
-    }));
-  return [...fresh.reverse(), ...list].filter((m) => !gone.has(m.id)).sort(desc((m) => m.move_date));
+    .map(moveOf);
+  return [...fresh.reverse(), ...list]
+    .filter((m) => !gone.has(m.id))
+    .map((m) => (changed.has(m.id) ? ({ ...m, ...changed.get(m.id) } as StockMove) : m))
+    .filter((m) => (m.item_id ?? itemId) === itemId)
+    .sort(desc((m) => m.move_date));
+}
+
+function moveOf(m: Row): StockMove {
+  const n = (v: unknown) => (v === null || v === undefined ? null : num(v));
+  return {
+    id: String(m.id),
+    item_id: String(m.item_id),
+    move_date: String(m.move_date),
+    move_type: m.move_type as StockMove["move_type"],
+    quantity: num(m.quantity),
+    unit_cost: n(m.unit_cost),
+    total_cost: n(m.total_cost),
+    paid_amount: n(m.paid_amount),
+    module: (str(m.module) as StockMove["module"]) ?? null,
+    supplier: str(m.supplier),
+    supplier_id: str(m.supplier_id),
+    due_date: str(m.due_date),
+    expiry_date: str(m.expiry_date),
+    receipt_id: str(m.receipt_id),
+    photo_path: str(m.photo_path),
+    notes: str(m.notes),
+    log_id: null,
+    flock_id: str(m.flock_id),
+  };
+}
+
+function suppliers(list: Supplier[], farmId: string, entries: E[]): Supplier[] {
+  const mine = entries.filter((e) => e.farmId === farmId);
+  const moves = inserted(mine, "inventory_moves").map(moveOf);
+  const pays = inserted(mine, "supplier_payments");
+  return merge(list, "suppliers", mine, (r) => ({
+    id: String(r.id),
+    name: String(r.name ?? ""),
+    phone: str(r.phone),
+    opening_due: num(r.opening_due),
+    notes: str(r.notes),
+    archived: Boolean(r.archived),
+    total_bought: 0,
+    total_paid: 0,
+    due: num(r.opening_due),
+    last_purchase: null,
+    last_payment: null,
+  }))
+    .map((s) => {
+      const owed = moves.filter((m) => m.supplier_id === s.id).reduce((x, m) => x + purchaseOwed(m), 0);
+      const paid = pays.filter((p) => p.supplier_id === s.id).reduce((x, p) => x + num(p.amount), 0);
+      return owed || paid ? { ...s, due: Math.round((num(s.due) + owed - paid) * 100) / 100 } : s;
+    })
+    .sort((a, b) => a.name.localeCompare(b.name));
+}
+
+function supplierHistory(data: SupplierHistory | null, id: string, entries: E[]): SupplierHistory {
+  const base = data ?? { moves: [], payments: [] };
+  const changed = patches(entries, "inventory_moves");
+  const goneMoves = deleted(entries, "inventory_moves");
+  const gonePays = deleted(entries, "supplier_payments");
+  return {
+    moves: [...inserted(entries, "inventory_moves").filter((m) => !base.moves.some((x) => x.id === m.id)).map(moveOf).reverse(), ...base.moves]
+      .map((m) => (changed.has(m.id) ? ({ ...m, ...changed.get(m.id) } as StockMove) : m))
+      .filter((m) => m.supplier_id === id && !goneMoves.has(m.id))
+      .sort(desc((m) => m.move_date)),
+    payments: [
+      ...inserted(entries, "supplier_payments")
+        .filter((p) => p.supplier_id === id && !base.payments.some((x) => x.id === p.id))
+        .map((p) => ({ id: String(p.id), supplier_id: id, pay_date: String(p.pay_date), amount: num(p.amount), method: p.method as SupplierPayment["method"], notes: str(p.notes) }))
+        .reverse(),
+      ...base.payments,
+    ]
+      .filter((p) => !gonePays.has(p.id))
+      .sort(desc((p) => p.pay_date)),
+  };
 }
 
 type StaffMonth = { staff: StaffMember[]; attendance: Attendance[]; payments: StaffPayment[] };
@@ -442,6 +514,10 @@ export function overlay(key: string, data: unknown, entries: E[]): unknown {
       return data || inserted(entries, "inventory_items").length ? stock((data as StockItem[] | null) ?? [], entries.filter((e) => e.farmId === a)) : data;
     case "moves":
       return data || inserted(entries, "inventory_moves").some((m) => m.item_id === a) ? moves((data as StockMove[] | null) ?? [], a, entries) : data;
+    case "suppliers":
+      return data || inserted(entries, "suppliers").length ? suppliers((data as Supplier[] | null) ?? [], a, entries) : data;
+    case "supplier":
+      return data || inserted(entries, "suppliers").some((s) => s.id === a) ? supplierHistory(data as SupplierHistory | null, a, entries) : data;
     case "staff":
       return staffMonth(data as StaffMonth | null, a, b, entries);
     default:

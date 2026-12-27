@@ -12,9 +12,9 @@ type Labelled = { label: string };
 export type Row = Record<string, unknown>;
 
 /** Tables the app adds rows to through the outbox (each row carries an id made on the phone). */
-export type InsertTable = "cattle_weights" | "flock_health_records" | "flocks" | "staff" | "staff_payments" | "inventory_items" | "inventory_moves";
+export type InsertTable = "cattle_weights" | "flock_health_records" | "flocks" | "staff" | "staff_payments" | "inventory_items" | "inventory_moves" | "suppliers" | "supplier_payments";
 /** Tables whose rows the app changes through the outbox. */
-export type UpdateTable = "cattle" | "health_records" | "breeding_events" | "flocks" | "staff" | "inventory_items";
+export type UpdateTable = "cattle" | "health_records" | "breeding_events" | "flocks" | "staff" | "inventory_items" | "inventory_moves" | "suppliers";
 /** Tables whose rows the app deletes through the outbox. */
 export type DeleteTable =
   | "cattle"
@@ -26,7 +26,8 @@ export type DeleteTable =
   | "cattle_weights"
   | "flock_health_records"
   | "staff_payments"
-  | "inventory_moves";
+  | "inventory_moves"
+  | "supplier_payments";
 
 /**
  * `seen` is the row's last change time on the server as the screen showed it
@@ -36,6 +37,9 @@ export type DeleteTable =
 type Seen = { seen?: string | null };
 /** The changed fields' values before the change (a change elsewhere to other fields is no conflict). */
 type Before = { before?: Row };
+
+/** Receipt photos kept on the phone until they can be uploaded to the path the rows already name. */
+export type ReceiptUpload = { uri: string; path: string };
 
 export type OutboxEntry = {
   id: string;
@@ -55,8 +59,8 @@ export type OutboxEntry = {
   | { kind: "payment"; data: PaymentEntry & Labelled & { id: string } }
   | { kind: "buyer"; data: BuyerEntry & Labelled }
   | { kind: "txn"; data: TxnEntry & Labelled & { id: string } }
-  | { kind: "insert"; data: Labelled & { table: InsertTable; row: Row & { id: string } } }
-  | { kind: "update"; data: Labelled & Seen & Before & { table: UpdateTable; id: string; patch: Row } }
+  | { kind: "insert"; data: Labelled & { table: InsertTable; row: Row & { id: string }; /** Rows saved together with it (one receipt). */ more?: (Row & { id: string })[]; receipts?: ReceiptUpload[] } }
+  | { kind: "update"; data: Labelled & Seen & Before & { table: UpdateTable; id: string; patch: Row; receipts?: ReceiptUpload[] } }
   | { kind: "delete"; data: Labelled & { table: DeleteTable; id: string; photo?: string | null } }
   // A new animal (with its first weight) or changes to one; the photo is kept
   // on the phone until it can be uploaded (null removes the photo).
@@ -139,12 +143,16 @@ const sameSlot = (a: OutboxEntry, b: NewEntry) =>
           ? a.data.table === b.data.table && a.data.id === b.data.id
           : a.kind === "animal" && b.kind === "animal" && a.data.id === b.data.id);
 
-/** The id of the row an entry makes (new rows only). */
-function made(e: OutboxEntry): { table: string; id: string } | null {
-  if (e.kind === "insert") return { table: e.data.table, id: e.data.row.id };
-  if (e.kind === "animal" && e.data.isNew) return { table: "cattle", id: e.data.id };
-  return null;
+/** The rows a new-row entry adds. */
+export const rowsOf = (d: { row: Row & { id: string }; more?: (Row & { id: string })[] }) => [d.row, ...(d.more ?? [])];
+
+/** Whether an entry makes this row (new rows only). */
+function makes(e: OutboxEntry, table: string, id: string) {
+  if (e.kind === "insert") return e.data.table === table && rowsOf(e.data).some((r) => r.id === id);
+  return e.kind === "animal" && e.data.isNew && table === "cattle" && e.data.id === id;
 }
+
+const receiptsOf = (a?: ReceiptUpload[], b?: ReceiptUpload[]) => (a || b ? { receipts: [...(a ?? []), ...(b ?? [])] } : {});
 
 /** Marks merged: the older entry's values, then the newer one's. */
 function mergeMarks(old: { staff_id: string }[], next: { staff_id: string }[], present: string[]) {
@@ -161,18 +169,26 @@ export function add(store: Store, e: NewEntry, id: string, now = Date.now()) {
   // Changes to (or the deletion of) a row that is itself still waiting go into
   // that entry, so nothing is sent for a row the server never had.
   const target = entry.kind === "update" || entry.kind === "delete" ? { table: entry.data.table, id: entry.data.id } : null;
-  const maker = target ? list.find((x) => !x.error && x.farmId === e.farmId && x.userId === e.userId && made(x)?.table === target.table && made(x)?.id === target.id) : undefined;
+  const maker = target ? list.find((x) => !x.error && x.farmId === e.farmId && x.userId === e.userId && makes(x, target.table, target.id)) : undefined;
   if (maker && target) {
     if (entry.kind === "delete") {
+      const rest = maker.kind === "insert" ? rowsOf(maker.data).filter((r) => r.id !== target.id) : [];
+      if (maker.kind === "insert" && rest.length) {
+        // One line of a receipt: the others still wait.
+        const [row, ...more] = rest;
+        write(store, list.map((x) => (x === maker ? { ...maker, data: { ...maker.data, row, more } } : x)));
+        return entry;
+      }
       // Never sent: drop it, its changes and anything recorded against it.
       write(store, list.filter((x) => x !== maker && !(x.kind === "update" && x.data.table === target.table && x.data.id === target.id)));
       return entry;
     }
     if (entry.kind === "update") {
-      const patch = entry.data.patch;
+      const { patch, receipts } = entry.data;
+      const change = <T extends Row & { id: string }>(r: T) => (r.id === target.id ? { ...r, ...patch } : r);
       const merged =
         maker.kind === "insert"
-          ? { ...maker, data: { ...maker.data, row: { ...maker.data.row, ...patch } } }
+          ? { ...maker, data: { ...maker.data, row: change(maker.data.row), ...(maker.data.more && { more: maker.data.more.map(change) }), ...receiptsOf(maker.data.receipts, receipts) } }
           : maker.kind === "animal"
             ? { ...maker, data: { ...maker.data, row: { ...maker.data.row, ...patch } } }
             : maker;
@@ -197,7 +213,7 @@ export function add(store: Store, e: NewEntry, id: string, now = Date.now()) {
   }
   if (old && old.kind === "update" && entry.kind === "update") {
     // The first change's "seen" stays: that is what the server had before.
-    entry = { ...entry, data: { ...entry.data, patch: { ...old.data.patch, ...entry.data.patch }, seen: old.data.seen, before: { ...entry.data.before, ...old.data.before } } };
+    entry = { ...entry, data: { ...entry.data, patch: { ...old.data.patch, ...entry.data.patch }, ...receiptsOf(old.data.receipts, entry.data.receipts), seen: old.data.seen, before: { ...entry.data.before, ...old.data.before } } };
   }
   if (old && old.kind === "animal" && entry.kind === "animal") {
     entry = {

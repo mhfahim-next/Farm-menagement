@@ -5,13 +5,15 @@ import { ActionForm } from "@/components/action-form";
 import { ConfirmForm } from "@/components/confirm-form";
 import { PrintButton } from "@/components/print-button";
 import { Badge, Card, EmptyState, Field, Input, PageHeader, Select, StatCard, Table, Td } from "@/components/ui";
-import { MANAGERS, requireFarm } from "@/lib/auth";
+import { MANAGERS, READERS, requireFarm } from "@/lib/auth";
 import { loadFeedPlans } from "@/lib/feed-data";
 import { FEED_PRESETS, FEED_SPEC, presetOf, type FeedPreset, type FeedRule } from "@/lib/feed-plan";
 import { kindLabel, ruleSummary } from "@/lib/feed-labels";
 import { getI18n } from "@/lib/i18n/server";
 import type { MessageKey } from "@/lib/i18n/core";
 import { keepsCattle } from "@/lib/modules";
+import { loadFeedStock } from "@/lib/feed-stock-data";
+import { FeedStockCard } from "./feed-stock-card";
 import { applyFeedPreset, resetFeedRule, saveFeedRule } from "./actions";
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -33,6 +35,8 @@ export default async function FeedPage() {
   const { t, f } = i18n;
   const canEdit = MANAGERS.includes(role);
   const { rule, saved, rows, totals, month, dairyMix } = await loadFeedPlans(ctx);
+  // Vets have no access to the stock.
+  const stock = READERS.includes(role) && rows.length > 0 ? await loadFeedStock(ctx.supabase, farm.id, totals) : null;
   const preset = presetOf(rule);
   const kg = (n: number) => t("feed.kg", { n: f.number(n, 1) });
   const guessed = rows.filter((r) => r.plan.weightGuessed).length;
@@ -94,6 +98,8 @@ export default async function FeedPage() {
           </>
         )}
       </Card>
+
+      {stock && <FeedStockCard i18n={i18n} stock={stock} role={role} />}
 
       {rows.length > 0 && (
         <Card className="mt-6" title={t("feed.monthTitle")} description={t("feed.monthDesc")}>

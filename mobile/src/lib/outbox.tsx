@@ -10,9 +10,9 @@ import { farmToday } from "./dates";
 import { feel } from "./haptics";
 import { isOnline, onReconnect } from "./net";
 import { cancelEvening } from "./notify";
-import { dropKeptPhoto, removePhoto, uploadPhoto } from "./photos";
+import { dropKeptPhoto, dropReceipt, removePhoto, uploadPhoto, uploadReceipt } from "./photos";
 import { ADULT_AFTER_BIRTH } from "./records";
-import { add, changedFields, decide, flush as flushAll, mine, remove, readAll, type Conflict, type DeleteTable, type NewEntry, type OutboxEntry, type Row, type Sender } from "./outbox-core";
+import { add, changedFields, decide, flush as flushAll, mine, remove, readAll, rowsOf, type Conflict, type DeleteTable, type NewEntry, type OutboxEntry, type ReceiptUpload, type Row, type Sender } from "./outbox-core";
 import { addNotes, notifySynced, setOutboxUser, store, useMyEntries } from "./outbox-store";
 import { useSession } from "./session";
 import { supabase } from "./supabase";
@@ -58,6 +58,16 @@ async function update(table: string, id: string, patch: Row, seen: string | null
   const r = await supabase.from(table).update(patch).eq("id", id);
   if (r.error) return r;
   return d === "replace" ? { error: null, conflicts: [{ label, kept: "mine" }] } : ok;
+}
+
+/** Sends the receipt photos of an entry first; the reason when one could not be sent. */
+async function sendReceipts(list: ReceiptUpload[] | undefined): Promise<Err | null> {
+  try {
+    for (const r of list ?? []) await uploadReceipt(r.uri, r.path);
+    return null;
+  } catch (err) {
+    return { message: err instanceof Error ? err.message : String(err), name: (err as Error)?.name };
+  }
 }
 
 async function write(e: OutboxEntry): Promise<Written> {
@@ -176,12 +186,34 @@ async function write(e: OutboxEntry): Promise<Written> {
       const { label: _l, ...row } = e.data;
       return once("transactions", { farm_id, ...row });
     }
-    case "insert":
-      return once(e.data.table, { farm_id, ...e.data.row });
-    case "update":
-      return update(e.data.table, e.data.id, e.data.patch, e.data.seen, e.createdAt, e.data.label, e.data.before);
+    case "insert": {
+      const { table, receipts } = e.data;
+      const failed = await sendReceipts(receipts);
+      if (failed) return { error: failed };
+      const r = await once(table, rowsOf(e.data).map((row) => ({ farm_id, ...row })));
+      if (!r.error) receipts?.forEach((x) => dropKeptPhoto(x.uri));
+      return r;
+    }
+    case "update": {
+      const { table, id, patch, seen, before, label, receipts } = e.data;
+      const failed = await sendReceipts(receipts);
+      if (failed) return { error: failed };
+      const r = await update(table, id, patch, seen, e.createdAt, label, before);
+      if (r.error) return r;
+      receipts?.forEach((x) => dropKeptPhoto(x.uri));
+      if (table === "inventory_moves" && "photo_path" in patch) {
+        // The photo it had, and any just sent that the purchase did not keep.
+        for (const p of [before?.photo_path, ...(receipts ?? []).map((x) => x.path)]) await dropReceipt(farm_id, p);
+      }
+      return r;
+    }
     case "delete": {
       // Already gone is fine (deleted elsewhere, or an earlier send arrived).
+      if (e.data.table === "inventory_moves") {
+        const gone = await supabase.from("inventory_moves").delete().eq("id", e.data.id).eq("farm_id", farm_id).select("*");
+        if (!gone.error) await dropReceipt(farm_id, (gone.data?.[0] as Row | undefined)?.photo_path);
+        return gone;
+      }
       const r = await supabase.from(e.data.table).delete().eq("id", e.data.id).eq("farm_id", farm_id);
       if (!r.error && e.data.table === "cattle") await removePhoto("animal-photos", e.data.photo);
       return r;
@@ -363,6 +395,7 @@ export function OutboxProvider({ children }: { children: ReactNode }) {
       discard: (id) => {
         const e = readAll(store).find((x) => x.id === id);
         if (e?.kind === "animal") dropKeptPhoto(e.data.photo?.uri);
+        if (e?.kind === "insert" || e?.kind === "update") e.data.receipts?.forEach((x) => dropKeptPhoto(x.uri));
         remove(store, id);
       },
     }),

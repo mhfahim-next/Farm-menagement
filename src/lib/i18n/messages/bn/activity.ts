@@ -33,6 +33,8 @@ export const activity: Record<keyof typeof en, string> = {
   "act.entity.buyer_payments": "ক্রেতার পেমেন্ট",
   "act.entity.inventory_items": "স্টকের জিনিস",
   "act.entity.inventory_moves": "স্টক আসা / যাওয়া",
+  "act.entity.suppliers": "সরবরাহকারী",
+  "act.entity.supplier_payments": "সরবরাহকারীর পেমেন্ট",
   "act.entity.flocks": "ফ্লক",
   "act.entity.flock_daily_logs": "ফ্লকের দৈনিক হিসাব",
   "act.entity.flock_health_records": "ফ্লকের স্বাস্থ্য",

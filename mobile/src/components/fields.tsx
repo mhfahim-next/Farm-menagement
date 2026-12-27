@@ -41,11 +41,11 @@ export function ChoiceChips({
   );
 }
 
-/** A date: today / yesterday in one tap, or typed as YYYY-MM-DD. */
-export function DateField({ value, onChange, label, optional, testID }: { value: string; onChange: (v: string) => void; label?: string; optional?: boolean; testID?: string }) {
+/** A date: today / yesterday in one tap (or, for a day to come, so many days `ahead`), or typed as YYYY-MM-DD. */
+export function DateField({ value, onChange, label, optional, ahead, testID }: { value: string; onChange: (v: string) => void; label?: string; optional?: boolean; ahead?: number[]; testID?: string }) {
   const { t, date } = usePrefs();
   const today = farmToday();
-  const quick = [today, addDays(today, -1)];
+  const quick = ahead ? ahead.map((d) => addDays(today, d)) : [today, addDays(today, -1)];
   const [typing, setTyping] = useState(!quick.includes(value) && !(optional && !value));
   return (
     <View style={styles.gap}>
@@ -53,15 +53,14 @@ export function DateField({ value, onChange, label, optional, testID }: { value:
       <View style={styles.chips} testID={testID}>
         {optional && (
           <Chip style={styles.chip} selected={!typing && !value} showSelectedCheck onPress={() => (setTyping(false), onChange(""))} testID="date-none">
-            {t("rec.notKnown")}
+            {t(ahead ? "stock.noDate" : "rec.notKnown")}
           </Chip>
         )}
-        <Chip style={styles.chip} selected={!typing && value === today} showSelectedCheck onPress={() => (setTyping(false), onChange(today))} testID="date-today">
-          {t("entry.today")}
-        </Chip>
-        <Chip style={styles.chip} selected={!typing && value === quick[1]} showSelectedCheck onPress={() => (setTyping(false), onChange(quick[1]))} testID="date-yesterday">
-          {t("entry.yesterday")}
-        </Chip>
+        {quick.map((d, i) => (
+          <Chip key={d} style={styles.chip} selected={!typing && value === d} showSelectedCheck onPress={() => (setTyping(false), onChange(d))} testID={ahead ? `date-ahead-${ahead[i]}` : i === 0 ? "date-today" : "date-yesterday"}>
+            {ahead ? date(d) : t(i === 0 ? "entry.today" : "entry.yesterday")}
+          </Chip>
+        ))}
         <Chip style={styles.chip} selected={typing} showSelectedCheck icon="calendar" onPress={() => setTyping(true)} testID="date-other">
           {typing && isDate(value) ? date(value) : t("rec.otherDate")}
         </Chip>

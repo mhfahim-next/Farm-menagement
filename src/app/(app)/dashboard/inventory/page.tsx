@@ -4,7 +4,7 @@ import { ClickRow } from "@/components/click-row";
 import { Badge, ButtonLink, Card, EmptyState, PageHeader, StatCard, Table, Td } from "@/components/ui";
 import { requireRole, READERS } from "@/lib/auth";
 import { getI18n } from "@/lib/i18n/server";
-import { daysLeft, isLow, type StockItem } from "@/lib/trade";
+import { daysLeft, isLow, type StockItem, type Supplier } from "@/lib/trade";
 
 export async function generateMetadata(): Promise<Metadata> {
   const { t } = await getI18n();
@@ -16,17 +16,21 @@ export default async function InventoryPage({ searchParams }: PageProps<"/dashbo
   const { t, f, o } = await getI18n();
   const { archived } = await searchParams;
   const showArchived = archived === "1";
-  const { data, error } = await supabase
-    .from("inventory_stock")
-    .select("*")
-    .eq("farm_id", farm.id)
-    .eq("archived", showArchived)
-    .order("kind")
-    .order("name");
+  const [{ data, error }, { data: supplierRows }] = await Promise.all([
+    supabase.from("inventory_stock").select("*").eq("farm_id", farm.id).eq("archived", showArchived).order("kind").order("name"),
+    supabase.from("supplier_balances").select("*").eq("farm_id", farm.id).order("due", { ascending: false }).order("name"),
+  ]);
   if (error) throw new Error(error.message);
   const items = (data ?? []) as StockItem[];
   const money = (n: number) => f.money(n, farm.currency);
   const qty = (n: number, unit: StockItem["unit"]) => `${f.number(Number(n), 2)} ${t(`stock.unit.${unit}`)}`;
+  const allSuppliers = (supplierRows ?? []) as Supplier[];
+  // Archived suppliers stay in the totals (the money is still owed) and in the list while something is.
+  const suppliers = allSuppliers.filter((s) => !s.archived || Number(s.due) !== 0);
+  const owed = suppliers.reduce((s, x) => s + Math.max(0, Number(x.due)), 0);
+  const advance = suppliers.reduce((s, x) => s + Math.max(0, -Number(x.due)), 0);
+  // The archived view lists the archived ones, so one can be opened and brought back.
+  const listed = showArchived ? allSuppliers.filter((s) => s.archived) : suppliers;
   const low = items.filter(isLow);
   const value = items.reduce((s, i) => s + (i.avg_cost ? Math.max(0, Number(i.on_hand)) * Number(i.avg_cost) : 0), 0);
 
@@ -39,15 +43,22 @@ export default async function InventoryPage({ searchParams }: PageProps<"/dashbo
           <span className="flex flex-wrap gap-2">
             <ButtonLink href="/dashboard/inventory/move?type=purchase">+ {t("stock.addPurchase")}</ButtonLink>
             <ButtonLink href="/dashboard/inventory/move?type=use" variant="secondary">− {t("stock.addUse")}</ButtonLink>
+            {suppliers.length > 0 && <ButtonLink href="/dashboard/inventory/suppliers/pay" variant="secondary">{t("sup.pay")}</ButtonLink>}
             <ButtonLink href="/dashboard/inventory/new" variant="secondary">{t("stock.newItem")}</ButtonLink>
           </span>
         }
       />
 
-      <div className="grid gap-4 sm:grid-cols-3">
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <StatCard label={t("stock.items")} value={f.number(items.length)} />
         <StatCard label={t("stock.lowCount")} value={f.number(low.length)} tone={low.length ? "bad" : "default"} />
         <StatCard label={t("stock.value")} value={money(value)} />
+        <StatCard
+          label={t("sup.owedTotal")}
+          value={money(owed)}
+          hint={advance > 0 ? t("sup.advanceGiven", { amount: money(advance) }) : undefined}
+          tone={owed > 0 ? "bad" : "default"}
+        />
       </div>
 
       {low.length > 0 && (
@@ -97,7 +108,33 @@ export default async function InventoryPage({ searchParams }: PageProps<"/dashbo
           {showArchived ? t("stock.showActive") : t("stock.showArchived")}
         </Link>
       </p>
-      <p className="mt-2 text-xs text-stone-500">{t("stock.financeNote")}</p>
+
+      <Card
+        className="mt-6"
+        title={t(showArchived ? "sup.archivedTitle" : "sup.title")}
+        description={t("sup.desc")}
+        action={<ButtonLink href="/dashboard/inventory/suppliers/new" variant="secondary">+ {t("sup.new")}</ButtonLink>}
+      >
+        {listed.length === 0 ? (
+          <EmptyState title={t(showArchived ? "sup.emptyArchived" : "sup.empty")}>{showArchived ? null : t("sup.emptyBody")}</EmptyState>
+        ) : (
+          <Table head={[t("sup.supplier"), t("sup.lastPurchase"), t("sales.due")]}>
+            {listed.map((s) => (
+              <ClickRow key={s.id} href={`/dashboard/inventory/suppliers/${s.id}`}>
+                <Td>
+                  <Link href={`/dashboard/inventory/suppliers/${s.id}`} className="font-medium text-emerald-700 hover:underline">{s.name}</Link>
+                  {s.phone && <span className="block text-xs text-stone-500">{s.phone}</span>}
+                </Td>
+                <Td>{s.last_purchase ? f.date(s.last_purchase) : "—"}</Td>
+                <Td className={`font-medium tabular-nums ${Number(s.due) > 0 ? "text-red-700" : "text-stone-600"}`}>
+                  {Number(s.due) < 0 ? `${t("sales.advance")} ${money(-Number(s.due))}` : money(Number(s.due))}
+                </Td>
+              </ClickRow>
+            ))}
+          </Table>
+        )}
+      </Card>
+      <p className="mt-3 text-xs text-stone-500">{t("stock.financeNote")}</p>
     </>
   );
 }

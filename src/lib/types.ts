@@ -73,6 +73,9 @@ export type HealthRecord = {
   vet_name: string | null;
   cost: number | null;
   withdrawal_until: string | null;
+  /** Taken from the farm's stock (kept in step by the database). */
+  stock_item_id?: string | null;
+  stock_qty?: number | null;
 };
 
 export type HealthRecordType =

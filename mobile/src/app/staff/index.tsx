@@ -3,43 +3,46 @@ import { useCallback } from "react";
 import { ScrollView, StyleSheet, View } from "react-native";
 import { Appbar, Button, Card, FAB, List, Text, useTheme } from "react-native-paper";
 import { OfflineNote } from "@/components/offline-note";
-import { useOptions, useStaffMonth } from "@/lib/data";
+import { StaffBalance } from "@/components/staff-balance";
+import { useOptions, useStaffLedgers, useStaffMonth } from "@/lib/data";
 import { farmToday } from "@/lib/dates";
 import { optionLabel } from "@/lib/options";
 import { usePrefs } from "@/lib/prefs";
 import { useSession } from "@/lib/session";
-import { payroll, workDaysSoFar } from "@/lib/staff";
 import { usePull } from "@/components/pull";
 
-/** Farm workers: today's attendance, this month's salary and what is still due. */
+/** Farm workers: today's attendance, and each one's running account (still due, or taken in advance). */
 export default function Staff() {
-  const { t, money, n, month: monthName, locale } = usePrefs();
+  const { t, money, n, locale } = usePrefs();
   const theme = useTheme();
   const { current } = useSession();
   const currency = current?.farm.currency ?? "BDT";
   const today = farmToday();
   const month = today.slice(0, 7);
   const options = useOptions();
-  const { data, offline, reload } = useStaffMonth(current?.farm.id, month);
+  // This month's marks give today's attendance; the ledger gives the money.
+  const { data, reload: reloadMonth } = useStaffMonth(current?.farm.id, month);
+  const { data: ledger, offline, reload: reloadLedger } = useStaffLedgers(current?.farm.id, today);
+  const reload = useCallback(() => {
+    reloadMonth();
+    reloadLedger();
+  }, [reloadMonth, reloadLedger]);
   const pull = usePull(reload);
   useFocusEffect(
     useCallback(() => {
       reload();
     }, [reload]),
   );
-  const rows = (data?.staff ?? []).map((s) => ({
+  const rows = (ledger?.staff ?? []).map((s) => ({
     s,
-    p: payroll(
-      Number(s.monthly_salary),
-      month,
-      (data?.attendance ?? []).filter((a) => a.staff_id === s.id),
-      (data?.payments ?? []).filter((x) => x.staff_id === s.id),
-      workDaysSoFar(month, today, s.join_date),
-    ),
+    balance: ledger?.ledgers[s.id]?.balance ?? 0,
     todayMark: (data?.attendance ?? []).find((a) => a.staff_id === s.id && a.att_date === today)?.status,
   }));
   const active = rows.filter((r) => r.s.active);
-  const due = active.reduce((sum, r) => sum + Math.max(0, r.p.balance), 0);
+  // Everyone counts, also workers who left with money still owed either way.
+  const due = rows.reduce((sum, r) => sum + Math.max(0, r.balance), 0);
+  const advance = rows.reduce((sum, r) => sum + Math.max(0, -r.balance), 0);
+  const paidThisMonth = (ledger?.payments ?? []).filter((p) => p.paid_on.startsWith(month)).reduce((sum, p) => sum + Number(p.amount), 0);
   const back = () => (router.canGoBack() ? router.back() : router.replace("/more"));
 
   return (
@@ -52,13 +55,24 @@ export default function Staff() {
         <View style={styles.inner}>
           {offline && <OfflineNote />}
           <Card mode="contained" style={[styles.card, { backgroundColor: theme.colors.primaryContainer }]}>
-            <Card.Content style={{ gap: 4 }}>
-              <Text variant="labelLarge">{monthName(month)}</Text>
-              <Text variant="bodyLarge">{t("staff.activeN", { n: n(active.length) })}</Text>
-              <Text variant="bodyMedium">{t("staff.bill", { amount: money(active.reduce((s, r) => s + Number(r.s.monthly_salary), 0), currency) })}</Text>
-              <Text variant="bodyMedium">{t("staff.paidMonth", { amount: money(active.reduce((s, r) => s + r.p.paid + r.p.bonus, 0), currency) })}</Text>
-              <Text variant="titleMedium" style={{ color: due > 0 ? theme.colors.error : theme.colors.onPrimaryContainer }} testID="staff-due">
-                {t("staff.dueMonth", { amount: money(due, currency) })}
+            <Card.Content style={{ gap: 10 }}>
+              <View style={styles.totals}>
+                <View style={styles.total}>
+                  <Text variant="labelMedium">{t("staff.totalDue")}</Text>
+                  <Text variant="titleLarge" style={{ color: due > 0 ? theme.colors.error : theme.colors.onPrimaryContainer, fontWeight: "700" }} testID="staff-due">
+                    {money(due, currency)}
+                  </Text>
+                </View>
+                <View style={styles.total}>
+                  <Text variant="labelMedium">{t("staff.totalAdvance")}</Text>
+                  <Text variant="titleLarge" style={{ color: advance > 0 ? (theme.dark ? "#ffd27a" : "#9a5b00") : theme.colors.onPrimaryContainer, fontWeight: "700" }} testID="staff-advance">
+                    {money(advance, currency)}
+                  </Text>
+                </View>
+              </View>
+              <Text variant="bodyMedium">{t("staff.paidMonth", { amount: money(paidThisMonth, currency) })}</Text>
+              <Text variant="bodyMedium">
+                {t("staff.activeN", { n: n(active.length) })} · {t("staff.bill", { amount: money(active.reduce((s, r) => s + Number(r.s.monthly_salary), 0), currency) })}
               </Text>
             </Card.Content>
           </Card>
@@ -67,8 +81,8 @@ export default function Staff() {
               {t("staff.attendance")}
             </Button>
           )}
-          {data && rows.length === 0 && <Text style={{ textAlign: "center", marginTop: 24, color: theme.colors.onSurfaceVariant }}>{t("staff.empty")}</Text>}
-          {rows.map(({ s, p, todayMark }) => (
+          {ledger && rows.length === 0 && <Text style={{ textAlign: "center", marginTop: 24, color: theme.colors.onSurfaceVariant }}>{t("staff.empty")}</Text>}
+          {rows.map(({ s, balance, todayMark }) => (
             <List.Item
               key={s.id}
               title={s.name}
@@ -80,13 +94,7 @@ export default function Staff() {
                 .join(" · ")}
               onPress={() => router.push({ pathname: "/staff/[id]", params: { id: s.id } })}
               left={(pp) => <List.Icon {...pp} icon="account-hard-hat-outline" color={todayMark === "absent" ? theme.colors.error : pp.color} />}
-              right={() =>
-                s.active ? (
-                  <Text variant="titleSmall" style={[styles.center, { color: p.balance > 0 ? theme.colors.error : theme.colors.onSurface }]}>
-                    {money(Math.max(0, p.balance), currency)}
-                  </Text>
-                ) : null
-              }
+              right={() => <StaffBalance balance={balance} currency={currency} />}
               style={[styles.item, { backgroundColor: theme.colors.elevation.level1, opacity: s.active ? 1 : 0.6 }]}
               testID={`staff-row-${s.name}`}
             />
@@ -104,6 +112,7 @@ const styles = StyleSheet.create({
   inner: { width: "100%", maxWidth: 720, alignSelf: "center", gap: 8 },
   card: { borderRadius: 20 },
   item: { borderRadius: 16 },
-  center: { alignSelf: "center" },
+  totals: { flexDirection: "row", gap: 12 },
+  total: { flex: 1, gap: 2 },
   fab: { position: "absolute", right: 16, bottom: 16 },
 });

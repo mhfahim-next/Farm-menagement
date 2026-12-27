@@ -21,14 +21,14 @@ export function ClickRow({ href, children }: { href: string; children: ReactNode
         if (interactive(e.target)) return;
         if (e.metaKey || e.ctrlKey) window.open(href, "_blank");
         else {
-          announceNavigation();
+          announceNavigation(href);
           router.push(href);
         }
       }}
       onKeyDown={(e) => {
         if (e.target === e.currentTarget && (e.key === "Enter" || e.key === " ")) {
           e.preventDefault();
-          announceNavigation();
+          announceNavigation(href);
           router.push(href);
         }
       }}

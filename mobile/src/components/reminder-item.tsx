@@ -11,6 +11,8 @@ const ICON: Record<string, string> = {
   flock_vaccine: "needle",
   breeding: "heart-pulse",
   low_stock: "package-variant",
+  expiry: "calendar-alert",
+  supplier_due: "cash-clock",
   buyer_due: "cash-clock",
   milk_missing: "water-outline",
   eggs_missing: "egg-outline",

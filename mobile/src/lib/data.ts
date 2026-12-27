@@ -2,9 +2,10 @@
 import { useCached } from "./cache";
 import type { OptionRow } from "./options";
 import { DEFAULT_RULES, type BreedingRules } from "./records";
-import { daysInMonth, type AttendanceStatus } from "./staff";
+import { daysInMonth, ledgerStart, staffLedger, type AttendanceStatus, type Ledger } from "./staff";
 import type { AnimalProfitData } from "./animal-profit";
 import type { MonthSummary } from "./profit";
+import type { StockMove } from "./trade";
 import { supabase } from "./supabase";
 
 export type Animal = {
@@ -252,13 +253,13 @@ export const fetchStock = (farmId: string) =>
       .order("name"),
   );
 
-export type StockMove = { id: string; move_date: string; move_type: string; quantity: number; total_cost: number | null; supplier: string | null; notes: string | null; log_id: string | null; flock_id: string | null };
+export type { StockMove } from "./trade";
 
 export const fetchMoves = (itemId: string) =>
   rows<StockMove>(
     supabase
       .from("inventory_moves")
-      .select("id, move_date, move_type, quantity, total_cost, supplier, notes, log_id, flock_id")
+      .select("*")
       .eq("item_id", itemId)
       .order("move_date", { ascending: false })
       .order("created_at", { ascending: false })
@@ -284,6 +285,47 @@ export async function fetchStaffMonth(farmId: string, month: string) {
 
 export const useStaffMonth = (farmId: string | undefined, month: string) =>
   useCached(farmId ? `staff.${farmId}.${month}` : null, () => fetchStaffMonth(farmId!, month));
+
+/** A worker with the running-account fields (they are absent until the server has them). */
+export type StaffLedgerMember = StaffMember & { left_date?: string | null; ledger_start?: string | null; opening_balance?: number | string | null };
+
+/**
+ * Every worker's running salary account (same rules as the website): each month from
+ * a starting month, salary earned minus salary and advances paid, carried forward.
+ */
+export async function fetchStaffLedgers(farmId: string, today: string) {
+  // "*" so the screen still opens before the server has the newer columns.
+  const staff = await rows<StaffLedgerMember>(supabase.from("staff").select("*").eq("farm_id", farmId).order("active", { ascending: false }).order("name"));
+  const payments = await allRows<StaffPayment>((a, b) =>
+    supabase.from("staff_payments").select("id, staff_id, pay_month, pay_type, amount, paid_on, note").eq("farm_id", farmId).order("pay_month").order("id").range(a, b),
+  );
+  const firstPay = new Map<string, string>();
+  for (const p of payments) if (!firstPay.has(p.staff_id)) firstPay.set(p.staff_id, p.pay_month);
+  const starts = new Map(staff.map((s) => [s.id, ledgerStart({ chosen: s.ledger_start, joinDate: s.join_date, firstPayMonth: firstPay.get(s.id), today })]));
+  const earliest = [...starts.values()].sort()[0];
+  const absences = earliest
+    ? await allRows<{ staff_id: string; att_date: string; status: AttendanceStatus }>((a, b) =>
+        supabase.from("staff_attendance").select("staff_id, att_date, status").eq("farm_id", farmId).neq("status", "present").gte("att_date", `${earliest}-01`).order("att_date").order("id").range(a, b),
+      )
+    : [];
+  const ledgers: Record<string, Ledger> = {};
+  for (const s of staff) {
+    ledgers[s.id] = staffLedger({
+      monthlySalary: Number(s.monthly_salary),
+      start: starts.get(s.id)!,
+      today,
+      joinDate: s.join_date,
+      leftDate: s.left_date,
+      opening: Number(s.opening_balance ?? 0),
+      absences: absences.filter((x) => x.staff_id === s.id),
+      payments: payments.filter((x) => x.staff_id === s.id),
+    });
+  }
+  return { staff, payments, ledgers };
+}
+
+export const useStaffLedgers = (farmId: string | undefined, today: string) =>
+  useCached(farmId ? `staffLedger.${farmId}` : null, () => fetchStaffLedgers(farmId!, today));
 
 export type Member = { user_id: string; role: string; name: string | null };
 export type Invite = { id: string; email: string; role: string; created_at: string };

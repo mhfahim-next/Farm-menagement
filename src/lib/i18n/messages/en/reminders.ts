@@ -21,6 +21,8 @@ export const reminders = {
   "rem.breeding.calving_soon": "Birth due — {animal}",
   "rem.breeding.service_overdue": "Not bred since giving birth — {animal}",
   "rem.lowStock": "Low stock: {item} ({left} left)",
+  "rem.expiry": "Expiring: {item} ({left} left)",
+  "rem.supplierDue": "Pay {supplier} {total}",
   "rem.buyerDue": "{n} buyers owe you {total}",
   "rem.buyerDue_one": "1 buyer owes you {total}",
   "rem.milkMissing": "Today's milk is not entered yet",

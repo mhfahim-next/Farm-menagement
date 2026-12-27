@@ -50,7 +50,7 @@ export default async function ReportsPage() {
       <div className="grid gap-5 md:grid-cols-2">
         {shown.map((r) => (
           <Card key={r.kind} title={t(`reports.${r.kind}`)} description={t(`reports.${r.kind}Desc`)} className={allowed ? "" : "opacity-60"}>
-            <form action="/dashboard/reports/export" method="get" className="grid gap-3">
+            <form action="/dashboard/reports/export" method="get" data-download className="grid gap-3">
               <input type="hidden" name="kind" value={r.kind} />
               {r.dated && (
                 <div className="grid grid-cols-2 gap-3">

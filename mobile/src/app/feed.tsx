@@ -3,6 +3,7 @@ import * as WebBrowser from "expo-web-browser";
 import { useCallback, useState } from "react";
 import { Pressable, RefreshControl, ScrollView, StyleSheet, View } from "react-native";
 import { Appbar, Button, Chip, Divider, Icon, Text, useTheme } from "react-native-paper";
+import { FeedStockCard } from "@/components/feed-stock-card";
 import { FormError } from "@/components/form-error";
 import { OfflineNote } from "@/components/offline-note";
 import { useCached } from "@/lib/cache";
@@ -176,6 +177,8 @@ export default function Feed() {
               ))}
             </View>
           )}
+          {/* Doctors have no access to the stock. */}
+          {data && rows.length > 0 && farm && current?.role !== "vet" && <FeedStockCard farmId={farm.id} day={day} totals={data.totals} role={current?.role} />}
           {data && (
             <View style={styles.rule}>
               <Text variant="bodySmall" style={{ color: theme.colors.onSurfaceVariant }}>

@@ -2,12 +2,15 @@
 
 import { useState } from "react";
 import { nextDue } from "@/lib/health";
+import type { ItemUnit } from "@/lib/trade";
 import type { ActionState, HealthRecord, HealthRecordType } from "@/lib/types";
 import { ActionForm } from "./action-form";
 import { useI18n } from "./i18n-provider";
 import { Field, Input, Select } from "./ui";
 import { DateInput } from "@/components/date-input";
 
+/** Medicine and vaccines in the stock that can be taken for a record. */
+export type HealthStockItem = { id: string; name: string; unit: ItemUnit; on_hand: number };
 export type PickerAnimal = { id: string; label: string; milking: boolean };
 
 function AnimalPicker({ animals }: { animals: PickerAnimal[] }) {
@@ -70,6 +73,7 @@ export function HealthForm({
   record,
   successHref,
   defaultType,
+  stock,
 }: {
   action: (state: ActionState, formData: FormData) => Promise<ActionState>;
   today: string;
@@ -82,6 +86,8 @@ export function HealthForm({
   successHref?: string;
   /** New record: start with this type, and quick picks of only this type. */
   defaultType?: HealthRecordType;
+  /** Stock items to take the medicine from (left out for people without access to the stock). */
+  stock?: HealthStockItem[];
 }) {
   const { t, f, options } = useI18n();
   const presets = options("health_preset").filter((p) => !defaultType || !p.meta.record_type || p.meta.record_type === defaultType);
@@ -89,6 +95,9 @@ export function HealthForm({
   const [product, setProduct] = useState(record ? (record.product ?? record.description) : "");
   const [interval, setInterval] = useState(record?.interval_days ? String(record.interval_days) : "");
   const [date, setDate] = useState(record?.record_date ?? today);
+
+  const [stockId, setStockId] = useState(record?.stock_item_id ?? "");
+  const fromStock = stock?.find((s) => s.id === stockId);
 
   const due = nextDue(date, Number(interval) || null);
 
@@ -141,6 +150,28 @@ export function HealthForm({
         <Input name="product" value={product} onChange={(ev) => setProduct(ev.target.value)} placeholder={t("health.productPlaceholder")} required />
       </Field>
 
+      {stock && stock.length > 0 && (
+        <div className="grid grid-cols-2 gap-3" data-testid="health-stock">
+          <Field label={t("health.fromStock")} hint={fromStock ? t("stock.inStock", { n: `${f.number(fromStock.on_hand, 2)} ${t(`stock.unit.${fromStock.unit}`)}` }) : undefined}>
+            <Select
+              name="stock_item_id"
+              value={stockId}
+              onChange={(ev) => {
+                setStockId(ev.target.value);
+                const item = stock.find((s) => s.id === ev.target.value);
+                if (item && product.trim() === "") setProduct(item.name);
+              }}
+              options={[{ value: "", label: t("health.notFromStock") }, ...stock.map((s) => ({ value: s.id, label: s.name }))]}
+            />
+          </Field>
+          {fromStock && (
+            <Field label={t(record || cattleId ? "health.stockQty" : "health.stockQtyEach", { unit: t(`stock.unit.${fromStock.unit}`) })}>
+              <Input name="stock_qty" type="number" min="0.001" step="0.001" inputMode="decimal" required defaultValue={record?.stock_qty ? Number(record.stock_qty) : ""} />
+            </Field>
+          )}
+        </div>
+      )}
+
       <Field
         label={t("health.repeatEvery")}
         hint={due ? t("health.nextDueOn", { date: f.date(due) }) : t("health.oneTimeHint")}
@@ -158,7 +189,7 @@ export function HealthForm({
         <Field label={t("health.givenBy")}>
           <Input name="vet_name" defaultValue={record?.vet_name ?? ""} />
         </Field>
-        <Field label={t("health.costPerAnimal", { cur: currency })}>
+        <Field label={t("health.costPerAnimal", { cur: currency })} hint={fromStock ? t("health.stockCostHint") : undefined}>
           <Input name="cost" type="number" min="0" step="0.01" inputMode="decimal" defaultValue={record?.cost ?? ""} />
         </Field>
       </div>

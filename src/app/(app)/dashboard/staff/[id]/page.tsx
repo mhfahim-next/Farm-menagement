@@ -4,12 +4,15 @@ import { notFound } from "next/navigation";
 import { ActionForm } from "@/components/action-form";
 import { ClickRow } from "@/components/click-row";
 import { ConfirmForm } from "@/components/confirm-form";
-import { Badge, ButtonLink, Card, EmptyState, Field, Input, PageHeader, Select, StatCard, Table, Td, Textarea } from "@/components/ui";
+import { Badge, ButtonLink, Card, EmptyState, Field, Input, PageHeader, Select, Table, Td, Textarea } from "@/components/ui";
 import { MANAGERS, requireRole } from "@/lib/auth";
 import { today } from "@/lib/format";
 import { getI18n } from "@/lib/i18n/server";
-import { daysInMonth, isMonth, payroll, workDaysSoFar, type AttendanceStatus } from "@/lib/staff";
-import { addStaffPayment, deleteStaffPayment, updateStaff } from "../actions";
+import { daysInMonth, isMonth } from "@/lib/staff";
+import { loadStaffLedgers } from "@/lib/staff-ledger-data";
+import { deleteStaff, deleteStaffPayment, updateStaff } from "../actions";
+import { BalanceBadge } from "../balance-badge";
+import { PaymentForm } from "./payment-form";
 import { moduleChoices } from "../module-choices";
 import { DateInput } from "@/components/date-input";
 
@@ -37,14 +40,10 @@ export default async function StaffDetailPage({ params, searchParams }: PageProp
   // Only exceptions are stored; "present" days are not listed (they are the default).
   const attendance = (attRes.data ?? []).filter((a) => a.status !== "present");
   const payments = payRes.data ?? [];
-  const monthPayments = payments.filter((p) => p.pay_month === `${month}-01`);
-  const p = payroll(
-    Number(s.monthly_salary),
-    month,
-    attendance as { status: AttendanceStatus }[],
-    monthPayments as { pay_type: "salary" | "advance" | "bonus"; amount: number }[],
-    workDaysSoFar(month, today(), s.join_date),
-  );
+  const ledger = (await loadStaffLedgers(supabase, farm.id, [s], today())).get(s.id)!;
+  const balance = ledger.balance;
+  const opening = ledger.opening;
+  const monthName = (m: string) => f.month(m);
   const money = (n: number) => f.money(n, farm.currency);
   const modules = moduleChoices(t, farm);
 
@@ -56,23 +55,90 @@ export default async function StaffDetailPage({ params, searchParams }: PageProp
         action={<ButtonLink href="/dashboard/staff" variant="secondary">{t("common.back")}</ButtonLink>}
       />
 
-      <form className="mb-4 flex items-end gap-2">
-        <Field label={t("staff.month")}>
-          <Input name="month" type="month" defaultValue={month} />
-        </Field>
-        <button className="rounded-lg border border-stone-300 px-3 py-2 text-sm hover:bg-stone-50">{t("common.load")}</button>
-      </form>
+      <div className="grid gap-6 lg:grid-cols-[1fr_340px]">
+        <Card>
+          <p className="text-sm text-stone-500">{t("staff.nowStanding")}</p>
+          <p
+            data-testid="staff-balance"
+            className={
+              "mt-1 text-3xl font-bold tabular-nums " +
+              (balance > 0 ? "text-red-600" : balance < 0 ? "text-amber-600" : "text-emerald-700")
+            }
+          >
+            {balance > 0
+              ? t("staff.dueAmount", { amount: money(balance) })
+              : balance < 0
+                ? t("staff.advanceAmount", { amount: money(-balance) })
+                : t("staff.settled")}
+          </p>
+          <p className="mt-1 text-sm text-stone-600">
+            {balance > 0 ? t("staff.dueExplain", { name: s.name }) : balance < 0 ? t("staff.advanceExplain", { name: s.name }) : t("staff.settledExplain")}
+          </p>
+          <dl className="mt-4 grid grid-cols-2 gap-3 border-t border-stone-100 pt-3 text-sm sm:grid-cols-3">
+            <div>
+              <dt className="text-stone-500">{t("staff.monthlySalaryShort")}</dt>
+              <dd className="font-medium tabular-nums">{money(Number(s.monthly_salary))}</dd>
+            </div>
+            <div>
+              <dt className="text-stone-500">{t("staff.countedFrom")}</dt>
+              <dd className="font-medium">{monthName(ledger.start)}</dd>
+            </div>
+            {s.left_date && (
+              <div>
+                <dt className="text-stone-500">{t("staff.leftOn")}</dt>
+                <dd className="font-medium">{f.date(s.left_date)}</dd>
+              </div>
+            )}
+          </dl>
+          {ledger.months.some((m) => m.current) && <p className="mt-3 text-xs text-stone-500">{t("staff.currentMonthNote")}</p>}
+        </Card>
 
-      <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
-        <StatCard label={t("staff.payable")} value={money(p.payable)} hint={p.deduction ? t("staff.deductionHint", { amount: money(p.deduction) }) : t("staff.noDeduction")} />
-        <StatCard label={t("staff.paid")} value={money(p.paid)} hint={p.bonus ? t("staff.bonusHint", { amount: money(p.bonus) }) : undefined} />
-        <StatCard label={t("staff.balance")} value={money(Math.abs(p.balance))} tone={p.balance > 0 ? "bad" : "good"} hint={p.balance < 0 ? t("staff.paidAhead") : undefined} />
-        <StatCard
-          label={t("staff.attendanceCount")}
-          value={`${f.number(p.present)} / ${f.number(p.absent)} / ${f.number(p.halfDays)}`}
-          hint={t("staff.attendanceLegend", { leave: f.number(p.leave) })}
-        />
+        <Card title={t("staff.addPayment")}>
+          <PaymentForm staffId={s.id} defaultAmount={Math.max(0, balance)} month={today().slice(0, 7)} today={today()} />
+        </Card>
       </div>
+
+      <Card className="mt-6" title={t("staff.ledgerTitle")} description={t("staff.ledgerDesc")}>
+        <Table head={[t("staff.month"), t("staff.colEarned"), t("staff.colGiven"), t("staff.colMonthEnd")]}>
+          {[...ledger.months].reverse().map((m) => (
+            <ClickRow key={m.month} href={`?month=${m.month}`}>
+              <Td>
+                <span className="font-medium text-stone-900">{monthName(m.month)}</span>
+                {m.current && <span className="ml-1 text-xs text-stone-500">({t("staff.running")})</span>}
+                {(m.absent > 0 || m.halfDays > 0) && (
+                  <span className="block text-xs text-stone-500">
+                    {t("staff.absentLine", { absent: f.number(m.absent), half: f.number(m.halfDays), amount: money(m.deduction) })}
+                  </span>
+                )}
+                {m.bonus > 0 && <span className="block text-xs text-sky-700">{t("staff.bonusHint", { amount: money(m.bonus) })}</span>}
+                {/* On a phone the table scrolls sideways; keep the month-end figure in sight. */}
+                <span className="mt-1 block sm:hidden">
+                  <BalanceBadge balance={m.closing} money={money} t={t} />
+                </span>
+              </Td>
+              <Td className="tabular-nums">{money(m.earned)}</Td>
+              <Td className="tabular-nums">{money(m.paid)}</Td>
+              <Td>
+                <BalanceBadge balance={m.closing} money={money} t={t} />
+              </Td>
+            </ClickRow>
+          ))}
+          <tr>
+            <Td>
+              <span className="font-medium text-stone-900">{t("staff.openingRow")}</span>
+              <span className="block text-xs text-stone-500">{t("staff.openingRowHint")}</span>
+              <span className="mt-1 block sm:hidden">
+                <BalanceBadge balance={opening} money={money} t={t} />
+              </span>
+            </Td>
+            <Td>—</Td>
+            <Td>—</Td>
+            <Td>
+              <BalanceBadge balance={opening} money={money} t={t} />
+            </Td>
+          </tr>
+        </Table>
+      </Card>
 
       <div className="mt-6 grid gap-6 lg:grid-cols-[1fr_340px]">
         <div className="grid content-start gap-6">
@@ -103,7 +169,7 @@ export default async function StaffDetailPage({ params, searchParams }: PageProp
             )}
           </Card>
 
-          <Card title={t("staff.attendanceTitle")} description={t("staff.attendanceDesc")}>
+          <Card title={t("staff.attendanceTitle")} description={t("staff.attendanceDescMonth", { month: monthName(month) })}>
             {attendance.length === 0 ? (
               <EmptyState title={t("staff.noAttendance")}>{t("staff.noAttendanceBody")}</EmptyState>
             ) : (
@@ -123,30 +189,6 @@ export default async function StaffDetailPage({ params, searchParams }: PageProp
         </div>
 
         <div className="grid content-start gap-6">
-          <Card title={t("staff.addPayment")}>
-            <ActionForm action={addStaffPayment} submitLabel={t("staff.savePayment")}>
-              <input type="hidden" name="staff_id" value={s.id} />
-              <div className="grid grid-cols-2 gap-3">
-                <Field label={t("staff.colType")}>
-                  <Select name="pay_type" options={options("staff_pay_type")} />
-                </Field>
-                <Field label={t("staff.colAmount")}>
-                  <Input name="amount" type="number" min="0.01" step="0.01" inputMode="decimal" defaultValue={p.balance > 0 ? String(p.balance) : ""} required />
-                </Field>
-                <Field label={t("staff.colForMonth")}>
-                  <Input name="pay_month" type="month" defaultValue={month} required />
-                </Field>
-                <Field label={t("staff.colPaidOn")}>
-                  <DateInput name="paid_on" defaultValue={today()} max={today()} />
-                </Field>
-              </div>
-              <Field label={t("common.notes")}>
-                <Input name="note" />
-              </Field>
-              <p className="text-xs text-stone-500">{t("staff.paymentHint")}</p>
-            </ActionForm>
-          </Card>
-
           <Card title={t("staff.editTitle")}>
             <ActionForm action={updateStaff} submitLabel={t("cattle.saveChanges")}>
               <input type="hidden" name="id" value={s.id} />
@@ -171,10 +213,54 @@ export default async function StaffDetailPage({ params, searchParams }: PageProp
                 <input type="checkbox" name="active" defaultChecked={s.active} className="accent-emerald-700" />
                 {t("staff.activeLabel")}
               </label>
+              <Field label={t("staff.leftOn")} hint={t("staff.leftOnHint")}>
+                <DateInput name="left_date" defaultValue={s.left_date ?? ""} max={today()} />
+              </Field>
+              <fieldset className="grid gap-3 rounded-lg border border-stone-200 p-3">
+                <legend className="px-1 text-sm font-medium text-stone-700">{t("staff.startTitle")}</legend>
+                <p className="text-xs text-stone-500">{t("staff.startHint")}</p>
+                <Field label={t("staff.countedFrom")}>
+                  <Input name="ledger_start" type="month" defaultValue={s.ledger_start?.slice(0, 7) ?? ledger.start} />
+                </Field>
+                <div className="grid grid-cols-2 gap-3">
+                  <Field label={t("staff.openingKind")}>
+                    <Select
+                      name="opening_kind"
+                      defaultValue={opening > 0 ? "due" : opening < 0 ? "advance" : "none"}
+                      options={[
+                        { value: "none", label: t("staff.openingNone") },
+                        { value: "due", label: t("staff.openingDue") },
+                        { value: "advance", label: t("staff.openingAdvance") },
+                      ]}
+                    />
+                  </Field>
+                  <Field label={t("staff.colAmount")}>
+                    <Input name="opening_amount" type="number" min="0" step="0.01" inputMode="decimal" defaultValue={opening ? String(Math.abs(opening)) : ""} />
+                  </Field>
+                </div>
+              </fieldset>
               <Field label={t("common.notes")}>
                 <Textarea name="notes" rows={2} defaultValue={s.notes ?? ""} />
               </Field>
             </ActionForm>
+          </Card>
+
+          <Card title={t("staff.deleteTitle")}>
+            {payments.length === 0 ? (
+              <>
+                <p className="mb-3 text-sm text-stone-600">{t("staff.deleteHint")}</p>
+                <ConfirmForm
+                  action={deleteStaff}
+                  fields={{ id: s.id }}
+                  label={t("staff.deleteButton")}
+                  confirm={t("staff.confirmDelete", { name: s.name })}
+                  variant="danger"
+                  successHref="/dashboard/staff"
+                />
+              </>
+            ) : (
+              <p className="text-sm text-stone-600">{t("staff.deleteHasPayments")}</p>
+            )}
           </Card>
         </div>
       </div>

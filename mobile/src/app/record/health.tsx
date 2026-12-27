@@ -4,7 +4,8 @@ import { Button, HelperText, TextInput } from "react-native-paper";
 import { AnimalPicker, ChoiceChips, DateField, Label, NumberField } from "@/components/fields";
 import { FormError } from "@/components/form-error";
 import { FormScreen } from "@/components/form-screen";
-import { useAnimals, useOptions } from "@/lib/data";
+import { PickOne } from "@/components/pick-one";
+import { isStaff, useAnimals, useOptions, useStock } from "@/lib/data";
 import { farmToday } from "@/lib/dates";
 import { useDescribe } from "@/lib/describe";
 import { parseNumber } from "@/lib/entries";
@@ -30,7 +31,7 @@ const SMALL_RUMINANT = ["ppr", "goat_pox", "et", "goat_deworm"];
 /** A vaccine, dewormer, spray or treatment for one animal or many at once. */
 export default function HealthRecord() {
   const { animal, id, type: kind } = useLocalSearchParams<{ animal?: string; id?: string; type?: string }>();
-  const { t, locale, date: fmt } = usePrefs();
+  const { t, n, locale, date: fmt } = usePrefs();
   const { current } = useSession();
   const farm = current?.farm;
   const vet = current?.role === "vet";
@@ -48,9 +49,16 @@ export default function HealthRecord() {
   const [interval, setInterval] = useState("");
   const [cost, setCost] = useState("");
   const [notes, setNotes] = useState("");
+  const [stockId, setStockId] = useState("");
+  const [stockQty, setStockQty] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [detail, setDetail] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+
+  // Medicine and vaccines the farm keeps in stock (doctors have no access to it).
+  const { data: stock } = useStock(isStaff(current?.role) ? farm?.id : undefined);
+  const medicines = (stock ?? []).filter((i) => ["medicine", "vaccine", "supplement"].includes(i.kind) && (!i.archived || i.id === stockId));
+  const fromStock = medicines.find((i) => i.id === stockId);
 
   // Editing one saved record: load it (from the animal's page kept on the phone when offline).
   const [was, setWas] = useState<Record<string, unknown> | null>(null);
@@ -58,11 +66,10 @@ export default function HealthRecord() {
     if (!id) return;
     let cancelled = false;
     (async () => {
-      const cols = "cattle_id, record_date, record_type, product, medicine, interval_days, next_due_date, cost, description, updated_at";
       const fresh = isOnline()
         ? await supabase
             .from("health_records")
-            .select(cols)
+            .select("*")
             .eq("id", id)
             .maybeSingle()
             .then(
@@ -72,7 +79,7 @@ export default function HealthRecord() {
         : undefined;
       const data = fresh === undefined && animal ? (readView<AnimalDetail>(`animal.${animal}`, pendingEntries())?.health.find((h) => h.id === id) ?? null) : fresh;
       if (cancelled || !data) return;
-      const r = data as { cattle_id: string; record_date: string; record_type: string; product: string | null; interval_days: number | null; cost: number | null; description: string | null };
+      const r = data as { cattle_id: string; record_date: string; record_type: string; product: string | null; interval_days: number | null; cost: number | null; description: string | null; stock_item_id?: string | null; stock_qty?: number | null };
       setWas(data as Record<string, unknown>);
       setIds([r.cattle_id]);
       setDate(r.record_date);
@@ -80,6 +87,8 @@ export default function HealthRecord() {
       setProduct(r.product ?? "");
       setInterval(r.interval_days ? String(r.interval_days) : "");
       setCost(r.cost !== null ? String(Number(r.cost)) : "");
+      setStockId(r.stock_item_id ?? "");
+      setStockQty(r.stock_qty ? String(Number(r.stock_qty)) : "");
       setNotes(r.description && r.description !== r.product ? r.description : "");
     })();
     return () => {
@@ -113,7 +122,7 @@ export default function HealthRecord() {
 
   const submit = async () => {
     if (!farm) return;
-    const r = healthEntry({ cattleIds: ids, date, type, product, interval, cost, notes }, farmToday(), types.map((x) => x.value));
+    const r = healthEntry({ cattleIds: ids, date, type, product, interval, cost, notes, stock: fromStock ? { itemId: stockId, qty: stockQty } : null }, farmToday(), types.map((x) => x.value));
     if (!r.ok) return setError(t(r.error));
     setError(null);
     setDetail(null);
@@ -144,6 +153,8 @@ export default function HealthRecord() {
           interval_days: r.entry.interval_days,
           next_due_date: r.entry.next_due_date,
           cost: r.entry.cost,
+          // Only when the record was read with its stock fields and this person sees the stock.
+          ...("stock_item_id" in before && stock && { stock_item_id: r.entry.stock_item_id ?? null, stock_qty: r.entry.stock_qty ?? null }),
         },
         before,
       );
@@ -206,6 +217,29 @@ export default function HealthRecord() {
         <>
           <Label>{t("rec.recentProducts")}</Label>
           <ChoiceChips options={recent.map((p) => ({ value: p, label: p, icon: "history" }))} value={product} onChange={setProduct} testID="recent-product" />
+        </>
+      )}
+      {medicines.length > 0 && (!id || (was && "stock_item_id" in was)) && (
+        <>
+          <PickOne
+            label={t("health.fromStock")}
+            options={[{ value: "", label: t("health.notFromStock") }, ...medicines.map((i) => ({ value: i.id, label: i.name }))]}
+            value={stockId}
+            onChange={(v) => {
+              setStockId(v);
+              const i = medicines.find((x) => x.id === v);
+              if (i && !product.trim()) setProduct(i.name);
+            }}
+            testID="health-stock"
+          />
+          {fromStock && (
+            <>
+              <NumberField label={t(id ? "health.stockQty" : "health.stockQtyEach", { unit: t(`unit.${fromStock.unit}` as "unit.kg") })} value={stockQty} onChange={setStockQty} testID="health-stock-qty" />
+              <HelperText type="info" visible>
+                {`${t("stock.onHandNow", { n: n(Number(fromStock.on_hand), 2), unit: t(`unit.${fromStock.unit}` as "unit.kg") })}. ${t("health.stockCostHint")}`}
+              </HelperText>
+            </>
+          )}
         </>
       )}
       <NumberField label={t("rec.interval")} value={interval} onChange={setInterval} affix={t("rec.daysShort")} testID="health-interval" />

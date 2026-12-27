@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { MANAGERS, requireRole } from "@/lib/auth";
+import { today } from "@/lib/format";
 import { dbError, wrongFarm, num, str } from "@/lib/form";
 import { getI18n } from "@/lib/i18n/server";
 import type { ActionState } from "@/lib/types";
@@ -53,6 +54,20 @@ export async function updateStaff(_: ActionState, formData: FormData): Promise<A
   const salary = num(formData, "monthly_salary") ?? 0;
   if (salary < 0) return { error: t("staff.badSalary") };
 
+  // Where the running account starts, and what stood before it.
+  const start = str(formData, "ledger_start");
+  if (start && !/^\d{4}-(0[1-9]|1[0-2])$/.test(start)) return { error: t("staff.chooseMonth") };
+  const openingAmount = num(formData, "opening_amount") ?? 0;
+  if (openingAmount < 0) return { error: t("staff.enterAmount") };
+  const kind = str(formData, "opening_kind");
+  const opening = kind === "due" ? openingAmount : kind === "advance" ? -openingAmount : 0;
+
+  // A leaving date means the worker no longer works here; unticking without one means today.
+  let leftDate = str(formData, "left_date");
+  if (leftDate && !/^\d{4}-\d{2}-\d{2}$/.test(leftDate)) leftDate = null;
+  const active = formData.get("active") === "on" && !leftDate;
+  if (!active && !leftDate) leftDate = today();
+
   const { error } = await supabase
     .from("staff")
     .update({
@@ -61,7 +76,9 @@ export async function updateStaff(_: ActionState, formData: FormData): Promise<A
       position: str(formData, "position"),
       module: worksOn,
       monthly_salary: salary,
-      active: formData.get("active") === "on",
+      active,
+      left_date: leftDate,
+      ...(formData.has("ledger_start") ? { ledger_start: start ? `${start}-01` : null, opening_balance: opening } : {}),
       notes: str(formData, "notes"),
     })
     .eq("id", id)
@@ -149,4 +166,27 @@ export async function deleteStaffPayment(_: ActionState, formData: FormData): Pr
   if (error) return { error: dbError(t, error) };
   refresh(data?.staff_id);
   return { success: t("staff.paymentDeleted") };
+}
+
+/**
+ * Removes a worker added by mistake. Only while no payment is noted: paid salary
+ * is part of the farm's expenses, so a worker who was paid is marked as left instead.
+ */
+export async function deleteStaff(_: ActionState, formData: FormData): Promise<ActionState> {
+  const { supabase, farm } = await requireRole(MANAGERS);
+  const { t } = await getI18n();
+  const id = str(formData, "id");
+  if (!id) return { error: t("common.errorGeneric") };
+  const { count, error: countError } = await supabase
+    .from("staff_payments")
+    .select("id", { count: "exact", head: true })
+    .eq("staff_id", id)
+    .eq("farm_id", farm.id);
+  if (countError) return { error: dbError(t, countError) };
+  if (count) return { error: t("staff.deleteHasPayments") };
+  const { data, error } = await supabase.from("staff").delete().eq("id", id).eq("farm_id", farm.id).select("name").maybeSingle();
+  if (error) return { error: dbError(t, error) };
+  if (!data) return { error: t("common.errorGeneric") };
+  refresh();
+  return { success: t("staff.deleted", { name: data.name }) };
 }
