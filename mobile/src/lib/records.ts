@@ -104,6 +104,8 @@ export type BreedingInput = {
   cost: string;
   heatSigns: string[];
   result: string;
+  /** The birth date the vet gave with a positive check (optional). */
+  expected?: string;
   notes: string;
   calfTag: string;
   calfName: string;
@@ -122,7 +124,9 @@ export function breedingEntry(i: BreedingInput, today: string, rules: BreedingRu
   const cost = optionalNumber(i.cost);
   if (!cost.ok) return { ok: false, error: "entry.err.number" };
   const r = speciesRules(rules, i.species);
-  const expected = type === "insemination" ? addDays(i.date, r.gestation) : null;
+  const told = type === "pregnancy_check" && i.result === "positive" && i.expected ? i.expected : null;
+  if (told && !isDate(told)) return { ok: false, error: "rec.err.date" };
+  const expected = type === "insemination" ? addDays(i.date, r.gestation) : told;
   const tag = i.calfTag.trim();
   return {
     ok: true,

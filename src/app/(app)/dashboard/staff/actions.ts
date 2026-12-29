@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { MANAGERS, requireRole } from "@/lib/auth";
 import { today } from "@/lib/format";
-import { dbError, wrongFarm, num, str } from "@/lib/form";
+import { accountOf, dbError, wrongFarm, num, str } from "@/lib/form";
 import { getI18n } from "@/lib/i18n/server";
 import type { ActionState } from "@/lib/types";
 
@@ -76,6 +76,8 @@ export async function updateStaff(_: ActionState, formData: FormData): Promise<A
       position: str(formData, "position"),
       module: worksOn,
       monthly_salary: salary,
+      // The old salary was a mistake: the new one counts for every month.
+      ...(formData.get("salary_all_months") === "on" ? { salary_history: null } : {}),
       active,
       left_date: leftDate,
       ...(formData.has("ledger_start") ? { ledger_start: start ? `${start}-01` : null, opening_balance: opening } : {}),
@@ -145,6 +147,7 @@ export async function addStaffPayment(_: ActionState, formData: FormData): Promi
     amount,
     paid_on: str(formData, "paid_on") ?? undefined,
     note: str(formData, "note"),
+    ...accountOf(formData),
   });
   if (error) return { error: dbError(t, error) };
   refresh(staffId);

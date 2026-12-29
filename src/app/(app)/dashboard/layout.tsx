@@ -1,14 +1,16 @@
 import type { Metadata } from "next";
 import Link from "@/components/local-link";
+import { cookies } from "next/headers";
 import { Suspense } from "react";
 import { AppShell } from "@/components/app-shell";
 import type { NavItem } from "@/components/dashboard-nav";
 import { LazyAiAssistant as AiAssistant } from "@/components/ai-assistant-lazy";
 import { ReadOnlyProvider } from "@/components/read-only";
+import { FarmTabProvider } from "@/components/farm-tab";
 import { FarmSwitcher } from "@/components/farm-switcher";
 import { BellLink, NotificationBell } from "@/components/notification-bell";
 import { OfflineSync } from "@/components/offline/offline-sync";
-import { MANAGERS, READERS, STAFF, getProfile, requireFarm } from "@/lib/auth";
+import { FARM_COOKIE, MANAGERS, READERS, STAFF, getProfile, requireFarm } from "@/lib/auth";
 import { getI18n } from "@/lib/i18n/server";
 import { breedsAnimals, fattens, keepsAnimals, keepsCattle, keepsPoultry } from "@/lib/modules";
 import { farmQuota, planName } from "@/lib/plan-utils";
@@ -19,6 +21,7 @@ export const metadata: Metadata = { robots: { index: false, follow: false } };
 
 export default async function DashboardLayout({ children }: LayoutProps<"/dashboard">) {
   const [{ farm, user, role, farms, supabase }, profile, { t, f, o, locale }] = await Promise.all([requireFarm(), getProfile(), getI18n()]);
+  const chosenFarm = (await cookies()).get(FARM_COOKIE)?.value ?? "";
   const isManager = MANAGERS.includes(role);
   const isStaff = STAFF.includes(role);
   const isVet = role === "vet";
@@ -117,18 +120,18 @@ export default async function DashboardLayout({ children }: LayoutProps<"/dashbo
               group: t(farm.has_layer && farm.has_broiler ? "nav.group.poultry" : farm.has_broiler ? "nav.group.broiler" : "nav.group.layer"),
             }))
           : []),
-        // Money: what comes in and goes out.
+        // Stock and money: what comes in and goes out.
         ...(canRead
           ? [
+              { href: "/dashboard/inventory", label: t("nav.inventory"), icon: "inventory" as const },
               { href: "/dashboard/finance", label: t("nav.finance"), icon: "finance" as const },
               { href: "/dashboard/sales", label: t("nav.sales"), icon: "sales" as const },
               { href: "/dashboard/profit", label: t("nav.profit"), icon: "profit" as const },
               { href: "/dashboard/reports", label: t("nav.reports"), icon: "reports" as const },
             ].map((i) => ({ ...i, group: t("nav.group.finance") }))
           : []),
-        // Running the farm: stock, people, approvals and settings.
+        // Running the farm: people, approvals and settings.
         ...[
-          ...(canRead ? [{ href: "/dashboard/inventory", label: t("nav.inventory"), icon: "inventory" as const }] : []),
           ...(isManager ? [{ href: "/dashboard/staff", label: t("nav.staff"), icon: "staff" as const }] : []),
           ...(isManager ? [{ href: "/dashboard/approvals", label: t("nav.approvals"), icon: "approvals" as const, badge: pendingApprovals }] : []),
           ...(isManager ? [{ href: "/dashboard/import", label: t("nav.import"), icon: "import" as const }] : []),
@@ -240,8 +243,10 @@ export default async function DashboardLayout({ children }: LayoutProps<"/dashbo
           {t("doctor.vetNotice", { farm: farm.name })}
         </p>
       )}
-      <ReadOnlyProvider value={isViewer}>{children}</ReadOnlyProvider>
-      {aiStatus && <AiAssistant initial={aiStatus} />}
+      <FarmTabProvider chosen={chosenFarm}>
+        <ReadOnlyProvider value={isViewer}>{children}</ReadOnlyProvider>
+        {aiStatus && <AiAssistant initial={aiStatus} />}
+      </FarmTabProvider>
     </AppShell>
   );
 }

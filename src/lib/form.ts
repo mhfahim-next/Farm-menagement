@@ -43,6 +43,10 @@ const RULE_MESSAGES: Record<string, Parameters<I18n["t"]>[0]> = {
   "This animal is recorded as a mother, so it must stay female.": "cattle.motherMustStayFemale",
   "The mother must be a female animal on this farm.": "cattle.motherNotFemale",
   "An animal cannot be its own mother.": "cattle.motherSelf",
+  "The date is in the future.": "common.dbFuture",
+  "This animal is already sold.": "sales.errAlreadySold",
+  "This animal had already left the farm on that day.": "milk.errLeft",
+  "More broken eggs than eggs.": "flocks.errBroken",
 };
 
 const PLAN_LIMIT_KEYS = {
@@ -61,6 +65,11 @@ export function dbError(t: I18n["t"], error: { code?: string; message: string })
   // Raised by the plan-limit triggers: "PLAN_LIMIT:cattle:25"
   const limit = /^PLAN_LIMIT:(cattle|goats|flocks|members|farms|ai):(\d+)/.exec(error.message);
   if (limit) return t(PLAN_LIMIT_KEYS[limit[1] as keyof typeof PLAN_LIMIT_KEYS], { n: Number(limit[2]) });
+  const birds = /^BIRDS_LEFT:(\d+)/.exec(error.message);
+  if (birds) return t("flocks.errBirdsLeft", { n: Number(birds[1]) });
+  // Milk stock: MILK_LEFT (selling or using), MILK_USED (recording less milk), MILK_SHORT (starting).
+  const milk = /^MILK_(LEFT|USED|SHORT):([\d.]+)/.exec(error.message);
+  if (milk) return t(milk[1] === "LEFT" ? "mstock.errLeft" : milk[1] === "USED" ? "mstock.errUsed" : "mstock.errShort", { n: Number(milk[2]) });
   if (error.code === "23505") return t("common.dbDuplicate");
   if (error.code === "23514") return t("common.dbRange");
   // "numeric field overflow": a number too big for its column.
@@ -68,3 +77,6 @@ export function dbError(t: I18n["t"], error: { code?: string; message: string })
   if (error.code === "42501") return t("common.dbForbidden");
   return error.message;
 }
+
+/** Cash or bank, for a new row. Cash is the database's own default. */
+export const accountOf = (fd: FormData) => (str(fd, "account") === "bank" ? { account: "bank" } : {});

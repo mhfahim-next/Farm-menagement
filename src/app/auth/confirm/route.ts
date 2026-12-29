@@ -5,6 +5,7 @@ import { createClient } from "@/lib/supabase/server";
 import { savedLocale } from "@/lib/i18n/core";
 import { localePath } from "@/lib/i18n/paths";
 import { redirectTo } from "@/lib/redirect";
+import { sitePath } from "@/lib/safe-path";
 
 // Accounts that existed before Google login (or whose profile row was made without
 // the Google data) get their empty name and photo filled in. Existing values are kept.
@@ -29,8 +30,8 @@ export async function GET(request: NextRequest) {
   const code = searchParams.get("code");
   // Google (or the user) cancelled / refused the sign-in.
   if (searchParams.get("error")) return redirectTo(`${localePath("/login", savedLocale(request))}?error=oauth`);
-  const nextParam = searchParams.get("next") ?? "/dashboard";
-  const next = nextParam.startsWith("/") && !nextParam.startsWith("//") ? nextParam : "/dashboard";
+  // A password reset link always leads to choosing the new password.
+  const next = type === "recovery" ? "/new-password" : (sitePath(searchParams.get("next")) ?? "/dashboard");
 
   const supabase = await createClient();
 

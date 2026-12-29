@@ -50,6 +50,7 @@ export default function BreedingRecord() {
   const [cost, setCost] = useState("");
   const [signs, setSigns] = useState<string[]>([]);
   const [result, setResult] = useState("");
+  const [expected, setExpected] = useState("");
   const [notes, setNotes] = useState("");
   const [calfTag, setCalfTag] = useState("");
   const [calfName, setCalfName] = useState("");
@@ -79,7 +80,7 @@ export default function BreedingRecord() {
       const data = fresh === undefined && animal ? (readView<AnimalDetail>(`animal.${animal}`, pendingEntries())?.breeding.find((b) => b.id === eventId) ?? null) : fresh;
       if (cancelled || !data) return;
       setWas(data as Record<string, unknown>);
-      const e = data as { cattle_id: string; event_type: string; event_date: string; bull_or_semen: string | null; technician: string | null; cost: number | null; heat_signs: string | null; result: string | null; notes: string | null };
+      const e = data as { cattle_id: string; event_type: string; event_date: string; bull_or_semen: string | null; technician: string | null; cost: number | null; heat_signs: string | null; result: string | null; expected_calving_date?: string | null; notes: string | null };
       setId(e.cattle_id);
       setType(e.event_type);
       setDate(e.event_date);
@@ -88,6 +89,7 @@ export default function BreedingRecord() {
       setCost(e.cost !== null ? String(Number(e.cost)) : "");
       setSigns(e.heat_signs ? e.heat_signs.split(", ").filter(Boolean) : []);
       setResult(e.result ?? "");
+      setExpected((e.event_type === "pregnancy_check" && e.expected_calving_date) || "");
       setNotes(e.notes ?? "");
     })();
     return () => {
@@ -96,7 +98,7 @@ export default function BreedingRecord() {
   }, [eventId, animal]);
 
   const calfTypes = calfCategories(species);
-  const input = { cattleId: id ?? "", species, type, date, semen, technician, cost, heatSigns: signs, result, notes, calfTag, calfName, calfCategory: calfCategory || calfTypes[0] };
+  const input = { cattleId: id ?? "", species, type, date, semen, technician, cost, heatSigns: signs, result, expected, notes, calfTag, calfName, calfCategory: calfCategory || calfTypes[0] };
   const preview = breedingEntry(input, farmToday(), rules);
   const label = (list: string, v: string) => optionLabel(options, list, v, locale);
 
@@ -216,6 +218,12 @@ export default function BreedingRecord() {
         <>
           <Label>{t("rec.result")}</Label>
           <ChoiceChips options={PREGNANCY_RESULTS.map((v) => ({ value: v, label: label("pregnancy_result", v) }))} value={result} onChange={setResult} testID="result" />
+          {result === "positive" && (
+            <>
+              <DateField key={was ? "saved" : "new"} label={t("rec.expectedDate")} value={expected} onChange={setExpected} ahead={[]} optional testID="expected-date" />
+              <Text variant="bodySmall">{t("rec.expectedHint")}</Text>
+            </>
+          )}
         </>
       )}
       {type === "calving" && !eventId && (

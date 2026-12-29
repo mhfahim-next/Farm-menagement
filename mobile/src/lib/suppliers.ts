@@ -33,7 +33,7 @@ export async function fetchSupplier(farmId: string, id: string, until?: string):
 
 /** All purchases of one item, for prices by supplier and expiry dates. */
 export const fetchPurchases = (itemId: string) =>
-  rows<StockMove>(supabase.from("inventory_moves").select("*").eq("item_id", itemId).eq("move_type", "purchase").order("move_date", { ascending: false }).limit(1000));
+  rows<StockMove>(supabase.from("inventory_moves").select("*").eq("item_id", itemId).eq("move_type", "purchase").order("move_date", { ascending: false }).limit(20000));
 
 export type EditableMove = StockMove & { updated_at?: string | null };
 

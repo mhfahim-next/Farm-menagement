@@ -24,7 +24,7 @@ export default async function DashboardToolPage({ params }: PageProps<"/dashboar
   const [{ t }, { params: toolParams }] = await Promise.all([getI18n(), getToolParams()]);
   let animals: { id: string; label: string }[] | undefined;
   if (tool.slug === "cattle-weight" && STAFF.includes(role)) {
-    const { data } = await supabase.from("cattle").select("id, tag_number, name").eq("farm_id", farm.id).eq("status", "active").is("deleted_at", null).order("tag_number").limit(1000);
+    const { data } = await supabase.from("cattle").select("id, tag_number, name").eq("farm_id", farm.id).eq("status", "active").is("deleted_at", null).order("tag_number");
     animals = (data ?? []).map((a) => ({ id: a.id as string, label: `#${a.tag_number}${a.name ? ` · ${a.name}` : ""}` }));
   }
   return (

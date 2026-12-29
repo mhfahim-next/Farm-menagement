@@ -97,8 +97,12 @@ function App({ fontsReady }: { fontsReady: boolean }) {
             <Stack.Protected guard={s.introSeen && !signedIn}>
               <Stack.Screen name="(auth)" />
             </Stack.Protected>
+            {/* Their farm could not be loaded, or is suspended. */}
+            <Stack.Protected guard={signedIn && Boolean(s.blocked)}>
+              <Stack.Screen name="no-farm" />
+            </Stack.Protected>
             {/* New account: create the farm, then choose a plan. */}
-            <Stack.Protected guard={signedIn && (!hasFarm || s.planPending)}>
+            <Stack.Protected guard={signedIn && !s.blocked && (!hasFarm || s.planPending)}>
               <Stack.Screen name="onboarding" />
             </Stack.Protected>
             <Stack.Protected guard={signedIn && hasFarm && !s.planPending}>

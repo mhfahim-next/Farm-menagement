@@ -214,7 +214,7 @@ export default async function CattleDetailPage({ params }: PageProps<"/dashboard
               value={t("common.litersShort", { n: f.number(milkDays ? milkTotal / milkDays : 0, 1) })}
               hint={t("cattle.daysRecorded", { n: milkDays })}
             />
-            <StatCard label={t("cattle.expectedCalving")} value={f.date(repro.expectedCalving)} />
+            <StatCard label={t("cattle.expectedCalving")} value={repro.expectedCalving ? f.date(repro.expectedCalving) : "—"} />
           </>
         )}
       </div>
@@ -278,7 +278,7 @@ export default async function CattleDetailPage({ params }: PageProps<"/dashboard
                 <>{t("cattle.nextHeatAround", { date: f.date(repro.nextHeatExpected) })}</>
               )}
               {repro.state === "inseminated" && <>{t("cattle.checkDue", { date: f.date(repro.pregnancyCheckDue) })}</>}
-              {repro.state === "pregnant" && (
+              {repro.state === "pregnant" && repro.expectedCalving && (
                 <>{t("cattle.calvingDry", { date: f.date(repro.expectedCalving), date2: f.date(repro.dryOffDue) })}</>
               )}
           </p>
@@ -594,7 +594,7 @@ export default async function CattleDetailPage({ params }: PageProps<"/dashboard
               </Field>
             </div>
             <Field label={t("cattle.dob")}>
-              <DateInput name="date_of_birth" defaultValue={cow.date_of_birth ?? ""} />
+              <DateInput name="date_of_birth" defaultValue={cow.date_of_birth ?? ""} max={today()} />
             </Field>
             <ParentsFields
               candidates={females}

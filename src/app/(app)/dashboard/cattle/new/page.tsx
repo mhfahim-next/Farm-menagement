@@ -6,6 +6,7 @@ import { ParentsFields } from "@/components/parents-fields";
 import { ButtonLink, Card, Field, Input, PageHeader, Select, Textarea } from "@/components/ui";
 import { MANAGERS, requireWriter } from "@/lib/auth";
 import { breedOptions, categoryOptions, GROUP_SPECIES, typeSexHint, type AnimalGroup, type MotherCandidate } from "@/lib/cattle";
+import { today } from "@/lib/format";
 import { getI18n } from "@/lib/i18n/server";
 import { planName } from "@/lib/plan-utils";
 import { getPlanContext } from "@/lib/plans";
@@ -83,12 +84,12 @@ export default async function NewCattlePage({ searchParams }: PageProps<"/dashbo
               <Select name="breed" options={breeds} />
             </Field>
             <Field label={t("cattle.dob")}>
-              <DateInput name="date_of_birth" />
+              <DateInput name="date_of_birth" max={today()} />
             </Field>
             <ParentsFields candidates={mothers} i18n={i18n} />
             <div className="grid grid-cols-2 gap-3">
               <Field label={t("cattle.purchaseDate")}>
-                <DateInput name="purchase_date" />
+                <DateInput name="purchase_date" max={today()} />
               </Field>
               <Field label={t("cattle.price", { cur: farm.currency })}>
                 <Input name="purchase_price" type="number" min="0" step="0.01" />

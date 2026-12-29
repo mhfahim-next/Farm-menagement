@@ -11,7 +11,9 @@ import { supabase } from "./supabase";
 
 type Profile = { full_name: string | null; account_type: "farmer" | "doctor"; avatar_url: string | null; phone: string | null };
 
-type Account = { profile: Profile | null; memberships: Membership[] };
+type Account = { profile: Profile | null; memberships: Membership[]; /** Names of their farms that are suspended (left out of memberships). */ suspended?: string[] };
+/** `failed`: nothing could be loaded, so having no farm here means nothing. */
+type Loaded = Account & { for: string; failed?: boolean };
 
 type SessionState = {
   ready: boolean;
@@ -23,6 +25,8 @@ type SessionState = {
   /** The farm being worked on (null until the person has one). */
   current: Membership | null;
   setCurrentFarm: (id: string) => void;
+  /** Why there is no farm to open, when it isn't that they have none: not loaded, or suspended. */
+  blocked: { why: "failed" } | { why: "suspended"; farms: string[] } | null;
   /** Signing in just cancelled an account deletion request (shown once on Home). */
   restored: boolean;
   clearRestored: () => void;
@@ -42,7 +46,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const [authReady, setAuthReady] = useState(false);
   const [session, setSession] = useState<Session | null>(null);
   /** Profile and farms, and whose they are ("" = signed out). */
-  const [data, setData] = useState<{ for: string; profile: Profile | null; memberships: Membership[] } | null>(null);
+  const [data, setData] = useState<Loaded | null>(null);
   const [farmId, setFarmId] = useState<string | null>(() => getItem(KEYS.farm));
   const [planPending, setPlanPendingState] = useState(() => getItem(KEYS.planPending) === "1");
   const [restored, setRestored] = useState(false);
@@ -100,7 +104,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       const notice = await supabase.rpc("take_deletion_notice");
       if (notice.data === true && who.current === userId) setRestored(true);
     } catch {
-      if (!saved && who.current === userId) setData({ for: userId, profile: null, memberships: [] });
+      if (!saved && who.current === userId) setData((d) => (d?.for === userId && !d.failed ? d : { for: userId, profile: null, memberships: [], failed: true }));
     }
   }, [userId]);
 
@@ -125,6 +129,12 @@ export function SessionProvider({ children }: { children: ReactNode }) {
 
   const current = memberships.find((m) => m.farm.id === farmId) ?? memberships[0] ?? null;
 
+  const blocked = useMemo<SessionState["blocked"]>(() => {
+    if (!loaded || !userId || data.memberships.length) return null;
+    if (data.failed) return { why: "failed" };
+    return data.suspended?.length ? { why: "suspended", farms: data.suspended } : null;
+  }, [loaded, userId, data]);
+
   const value = useMemo<SessionState>(
     () => ({
       ready: authReady && loaded,
@@ -137,6 +147,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       profile,
       memberships,
       current,
+      blocked,
       setCurrentFarm: (id) => {
         setItem(KEYS.farm, id);
         setFarmId(id);
@@ -158,7 +169,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         setPlanPendingState(false);
       },
     }),
-    [authReady, loaded, introSeen, session, profile, memberships, current, planPending, restored, load],
+    [authReady, loaded, introSeen, session, profile, memberships, current, blocked, planPending, restored, load],
   );
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }
@@ -180,9 +191,14 @@ async function fetchAccount(userId: string): Promise<Account> {
     supabase.from("profiles").select("full_name, account_type, avatar_url, phone").eq("id", userId).maybeSingle(),
     supabase.from("farm_members").select(`role, created_at, farm:farms!inner(${FARM_COLUMNS})`).eq("user_id", userId).order("created_at"),
   ]);
+  if (p.error) throw new Error(p.error.message);
   if (m.error) throw new Error(m.error.message);
-  const rows = ((m.data ?? []) as unknown as { role: Membership["role"]; farm: Farm }[]).filter((r) => r.farm && !r.farm.suspended);
-  return { profile: (p.data as Profile | null) ?? null, memberships: rows.map((r) => ({ role: r.role, farm: r.farm })) };
+  const rows = ((m.data ?? []) as unknown as { role: Membership["role"]; farm: Farm }[]).filter((r) => r.farm);
+  return {
+    profile: (p.data as Profile | null) ?? null,
+    memberships: rows.filter((r) => !r.farm.suspended).map((r) => ({ role: r.role, farm: r.farm })),
+    suspended: rows.filter((r) => r.farm.suspended).map((r) => r.farm.name),
+  };
 }
 
 export function useSession() {

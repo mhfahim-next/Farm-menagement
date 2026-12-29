@@ -2,6 +2,7 @@
 
 import { useState, useTransition } from "react";
 import { approveEntry, rejectEntry } from "@/app/(app)/dashboard/approvals/actions";
+import { useFarmChanged } from "./farm-tab";
 import { useI18n } from "./i18n-provider";
 import { useToast } from "./toast";
 import { Button, Spinner, Textarea } from "./ui";
@@ -10,11 +11,14 @@ import { Button, Spinner, Textarea } from "./ui";
 export function ApprovalButtons({ id }: { id: string }) {
   const { t } = useI18n();
   const { toast } = useToast();
+  const farmChanged = useFarmChanged();
   const [pending, start] = useTransition();
   const [rejecting, setRejecting] = useState(false);
   const [note, setNote] = useState("");
 
   function run(kind: "approve" | "reject") {
+    const other = farmChanged();
+    if (other) return toast("error", other);
     const fd = new FormData();
     fd.set("id", id);
     if (kind === "reject") fd.set("note", note);

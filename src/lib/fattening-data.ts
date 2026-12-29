@@ -40,14 +40,15 @@ export async function loadFattening(supabase: Supabase, farmId: string, only?: s
   if (only) q = q.eq("id", only);
   const { data } = await q;
   const animals = (data ?? []) as Cattle[];
-  const ids = animals.map((a) => a.id);
-  if (ids.length === 0) return { settings, rows: [] as FatteningRow[] };
+  if (animals.length === 0) return { settings, rows: [] as FatteningRow[] };
 
+  // One animal, or the whole farm (a long list of ids would not fit in the request's address).
+  const [col, val] = only ? ["cattle_id", only] : ["farm_id", farmId];
   const [weights, health, breeding, sales] = await Promise.all([
-    supabase.from("cattle_weights").select("cattle_id, weigh_date, weight_kg").in("cattle_id", ids),
-    supabase.from("health_records").select("cattle_id, cost").in("cattle_id", ids),
-    supabase.from("breeding_events").select("cattle_id, cost").in("cattle_id", ids),
-    supabase.from("sales").select("cattle_id, sale_date, amount").eq("product", "animal").in("cattle_id", ids),
+    supabase.from("cattle_weights").select("cattle_id, weigh_date, weight_kg").eq(col, val),
+    supabase.from("health_records").select("cattle_id, cost").eq(col, val).gt("cost", 0),
+    supabase.from("breeding_events").select("cattle_id, cost").eq(col, val).gt("cost", 0),
+    supabase.from("sales").select("cattle_id, sale_date, amount").eq("product", "animal").eq(col, val).not("cattle_id", "is", null),
   ]);
   const sum = (rows: { cattle_id: string; cost: number | null }[] | null, id: string) =>
     (rows ?? []).filter((r) => r.cattle_id === id).reduce((s, r) => s + Number(r.cost ?? 0), 0);

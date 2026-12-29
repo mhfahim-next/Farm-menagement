@@ -1,7 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { requireRole, STAFF } from "@/lib/auth";
+import { MANAGERS, requireRole, STAFF } from "@/lib/auth";
 import { today } from "@/lib/format";
 import { dbError, int, num, str } from "@/lib/form";
 import { nextDue } from "@/lib/health";
@@ -106,7 +106,7 @@ export async function renewFlockHealth(_: ActionState, formData: FormData): Prom
 }
 
 export async function deleteFlockHealth(_: ActionState, formData: FormData): Promise<ActionState> {
-  const { supabase, farm } = await requireRole(STAFF);
+  const { supabase, farm } = await requireRole(MANAGERS);
   const { t } = await getI18n();
   const id = str(formData, "id");
   if (!id) return { error: t("common.errorGeneric") };

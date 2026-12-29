@@ -64,7 +64,7 @@ export async function logBreedingEvent(_: ActionState, formData: FormData): Prom
     cost: num(formData, "cost"),
     heat_signs: heatSigns || null,
     result,
-    expected_calving_date: eventType === "insemination" ? expected : null,
+    expected_calving_date: eventType === "insemination" || (eventType === "pregnancy_check" && result === "positive") ? expected : null,
     notes: str(formData, "notes"),
   });
   if (error) return { error: dbError(t, error) };
@@ -161,6 +161,8 @@ export async function updateBreedingEvent(_: ActionState, formData: FormData): P
   let expected: string | null = null;
   if (eventType === "insemination") {
     expected = str(formData, "expected_calving_date") ?? addDays(eventDate, (await getBreedingRules({ supabase }, await speciesOf(supabase, existing.cattle_id as string))).gestationDays);
+  } else if (result === "positive") {
+    expected = str(formData, "expected_calving_date");
   }
 
   const heatSigns = formData

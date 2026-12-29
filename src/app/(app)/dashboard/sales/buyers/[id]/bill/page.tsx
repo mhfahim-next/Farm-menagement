@@ -27,8 +27,8 @@ export default async function BuyerBillPage({ params, searchParams }: PageProps<
   // Everything up to the month's end: earlier entries give the opening balance.
   const [{ data: buyerRow }, { data: saleRows }, { data: payRows }] = await Promise.all([
     supabase.from("buyer_balances").select("*").eq("id", id).eq("farm_id", farm.id).maybeSingle(),
-    supabase.from("sales").select("*").eq("buyer_id", id).eq("farm_id", farm.id).lte("sale_date", to).order("sale_date").limit(10000),
-    supabase.from("buyer_payments").select("*").eq("buyer_id", id).eq("farm_id", farm.id).lte("pay_date", to).order("pay_date").limit(10000),
+    supabase.from("sales").select("*").eq("buyer_id", id).eq("farm_id", farm.id).lte("sale_date", to).order("sale_date").limit(50000),
+    supabase.from("buyer_payments").select("*").eq("buyer_id", id).eq("farm_id", farm.id).lte("pay_date", to).order("pay_date").limit(50000),
   ]);
   const buyer = buyerRow as Buyer | null;
   if (!buyer) notFound();

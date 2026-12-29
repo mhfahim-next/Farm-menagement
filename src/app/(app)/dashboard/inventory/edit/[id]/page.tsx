@@ -71,6 +71,7 @@ export default async function EditStockMovePage({ params, searchParams }: PagePr
               paid: owed > 0 && owed < total ? text(move.paid_amount) : "",
               due: move.due_date ?? "",
               notes: move.notes ?? "",
+              account: move.account,
               photo: move.photo_path ? { path: move.photo_path, url: photos.get(move.photo_path) ?? null } : null,
             }}
           />

@@ -1,0 +1,478 @@
+import "server-only";
+// The reports that add things up (month at a glance, dues, cows, wages, costs, stock, what's coming).
+// The plain lists of records are in report-data.ts.
+import { MANAGERS, type FarmContext } from "@/lib/auth";
+import { monthBounds } from "@/lib/bill";
+import { addDays, reproStatus, type BreedingEventLite } from "@/lib/breeding";
+import { getAllBreedingRules } from "@/lib/breeding-data";
+import { cashSheet, cashStart } from "@/lib/cash";
+import type { Cell } from "@/lib/csv";
+import { salesTotals } from "@/lib/daily";
+import { flockDueItems } from "@/lib/flock-health";
+import { today } from "@/lib/format";
+import { dueItems, dueLabel } from "@/lib/health";
+import { getI18n } from "@/lib/i18n/server";
+import { loadMilkStock } from "@/lib/milk-stock-data";
+import { breedsAnimals, keepsAnimals, keepsPoultry } from "@/lib/modules";
+import { monthResults, type MonthSummary } from "@/lib/profit";
+import { addSummaries, ageDue, costsByMonth, duesAt, herdAt, milkPerCow, monthPair, rangeBefore, type Range } from "@/lib/report-sums";
+import { loadStaffLedgers } from "@/lib/staff-ledger-data";
+import { daysLeft, isLow, lotsLeft, purchaseOwed, type Payment, type Sale, type StockItem, type StockMove } from "@/lib/trade";
+import type { FlockHealthRecord, HealthRecord } from "@/lib/types";
+
+export const SUMMARY_KINDS = ["monthly", "dues", "cows", "payroll", "milkstock", "costs", "stocknow", "upcoming"] as const;
+export type SummaryKind = (typeof SUMMARY_KINDS)[number];
+export const isSummary = (kind: string): kind is SummaryKind => (SUMMARY_KINDS as readonly string[]).includes(kind);
+/** Wages are for the owner and managers only, like the staff pages. */
+export const mayRead = (kind: string, role: FarmContext["role"]) => kind !== "payroll" || MANAGERS.includes(role);
+
+/** How one row looks: a heading, a total, or numbers of another sort than its columns. */
+export type RowLook = { as?: "head" | "total"; fmt?: "money" | "exact" | "number" };
+
+export type SummaryReport = {
+  header: string[];
+  rows: Cell[][];
+  looks?: Map<number, RowLook>;
+  money?: number[];
+  sums?: number[];
+  tiles?: [string, string][];
+  /** The first column is a date: paper shows it once for all of its lines. */
+  byDate?: boolean;
+  from?: string;
+  to?: string;
+};
+
+type Ctx = Pick<FarmContext, "supabase" | "farm">;
+const r2 = (n: number) => Math.round(n * 100) / 100;
+const UPCOMING_DAYS = 30;
+
+/** The rows of a query; allRowsFetch reads past 1000, and an error is thrown rather than shown as "nothing". */
+async function read<T>(query: PromiseLike<{ data: unknown; error: { message: string } | null }>): Promise<T[]> {
+  const { data, error } = await query;
+  if (error) throw new Error(error.message);
+  return (data ?? []) as T[];
+}
+
+const inRange = (day: string, r: Range) => day >= r.from && day <= r.to;
+
+async function summary({ supabase, farm }: Ctx, r: Range) {
+  return read<MonthSummary>(supabase.rpc("farm_monthly_summary", { p_farm: farm.id, p_from: r.from, p_to: r.to }));
+}
+
+/** Months of the picker: "YYYY-MM", never one that hasn't begun. */
+function monthOf(params: URLSearchParams) {
+  const m = params.get("month") ?? "";
+  const now = today().slice(0, 7);
+  return monthBounds(m) && m <= now ? m : now;
+}
+
+export async function summaryReport(ctx: Ctx, kind: SummaryKind, params: URLSearchParams, range: Range): Promise<SummaryReport> {
+  switch (kind) {
+    case "monthly":
+      return monthly(ctx, monthOf(params));
+    case "dues":
+      return dues(ctx);
+    case "cows":
+      return cows(ctx, range);
+    case "payroll":
+      return payrollReport(ctx, monthOf(params));
+    case "milkstock":
+      return milkStock(ctx, range);
+    case "costs":
+      return costs(ctx, range);
+    case "stocknow":
+      return stockNow(ctx);
+    case "upcoming":
+      return upcoming(ctx);
+  }
+}
+
+async function monthly(ctx: Ctx, month: string): Promise<SummaryReport> {
+  const { supabase, farm } = ctx;
+  const { t, f, o } = await getI18n();
+  const pair = monthPair(month, today());
+  const both = { from: pair.before.from, to: pair.now.to };
+  const hasOther = Boolean(farm.has_fattening || farm.has_goat || farm.has_broiler);
+  const animals = keepsAnimals(farm);
+  const poultry = keepsPoultry(farm);
+
+  const [sums, ledger, sales, payments, moves, supplierPays, suppliers, herd, calvings, logs, started] = await Promise.all([
+    Promise.all([summary(ctx, pair.now), summary(ctx, pair.before)]),
+    read<{ txn_date: string; txn_type: "income" | "expense"; amount: number; category: string }>(supabase.from("finance_ledger").select("txn_date, txn_type, amount, category, source, source_id").eq("farm_id", farm.id).gte("txn_date", both.from).lte("txn_date", both.to)),
+    read<Sale>(supabase.from("sales").select("id, buyer_id, sale_date, product, unit, quantity, amount, paid_amount").eq("farm_id", farm.id).lte("sale_date", both.to)),
+    read<Payment>(supabase.from("buyer_payments").select("id, buyer_id, pay_date, amount").eq("farm_id", farm.id).lte("pay_date", both.to)),
+    read<StockMove & { supplier_id: string }>(supabase.from("inventory_moves").select("id, supplier_id, move_date, move_type, total_cost, paid_amount").eq("farm_id", farm.id).not("supplier_id", "is", null).lte("move_date", both.to)),
+    read<{ supplier_id: string; pay_date: string; amount: number }>(supabase.from("supplier_payments").select("id, supplier_id, pay_date, amount").eq("farm_id", farm.id).lte("pay_date", both.to)),
+    read<{ id: string; opening_due: number }>(supabase.from("suppliers").select("id, opening_due").eq("farm_id", farm.id)),
+    animals ? read<Parameters<typeof herdAt>[0][number]>(supabase.from("cattle").select("id, status, left_on, purchase_date, date_of_birth, created_at").eq("farm_id", farm.id).is("deleted_at", null)) : [],
+    breedsAnimals(farm) ? read<{ event_date: string }>(supabase.from("breeding_events").select("id, event_date").eq("farm_id", farm.id).eq("event_type", "calving").gte("event_date", both.from).lte("event_date", both.to)) : [],
+    poultry ? read<{ log_date: string; mortality: number | null }>(supabase.from("flock_daily_logs").select("id, log_date, mortality").eq("farm_id", farm.id).gte("log_date", both.from).lte("log_date", both.to)) : [],
+    cashStart(ctx),
+  ]);
+  const sheets = started
+    ? await Promise.all([pair.now, pair.before].map((r) => (r.to < started.start_date ? [] : cashSheet(ctx, r.to, r.to))))
+    : [[], []];
+
+  const buyerDues = [
+    ...sales.filter((s) => s.buyer_id).map((s) => ({ who: s.buyer_id!, day: s.sale_date, due: Number(s.amount) - Number(s.paid_amount) })),
+    ...payments.map((p) => ({ who: p.buyer_id, day: p.pay_date, due: -Number(p.amount) })),
+  ];
+  const supplierDues = [
+    ...suppliers.map((s) => ({ who: s.id, day: "", due: Number(s.opening_due ?? 0) })),
+    ...moves.map((m) => ({ who: m.supplier_id, day: m.move_date, due: purchaseOwed(m) })),
+    ...supplierPays.map((p) => ({ who: p.supplier_id, day: p.pay_date, due: -Number(p.amount) })),
+  ];
+
+  const side = (r: Range, i: 0 | 1) => {
+    const s = addSummaries(sums[i]);
+    const res = s && monthResults(s, farm.has_dairy, farm.has_layer, hasOther);
+    const sold = salesTotals(sales.filter((x) => inRange(x.sale_date, r)), payments.filter((x) => inRange(x.pay_date, r)));
+    const money = (type: string, category?: string) => r2(ledger.filter((l) => l.txn_type === type && inRange(l.txn_date, r) && (!category || l.category === category)).reduce((n, l) => n + Number(l.amount), 0));
+    const income = money("income");
+    const expense = money("expense");
+    const left = (status: string) => herd.filter((a) => a.status === status && a.left_on && inRange(a.left_on, r)).length;
+    const sheet = sheets[i][0];
+    return {
+      milk: Number(s?.milk_litres ?? 0),
+      milkSold: Number(s?.milk_sold_litres ?? 0),
+      litreCost: res?.dairy.costPerUnit ?? null,
+      litrePrice: res?.dairy.avgSalePrice ?? null,
+      eggs: Number(s?.eggs_collected ?? 0),
+      eggsSold: Number(s?.eggs_sold ?? 0),
+      eggCost: res?.layer.costPerUnit ?? null,
+      income,
+      expense,
+      feed: money("expense", "Feed"),
+      medicine: money("expense", "Medicine & vet"),
+      labour: money("expense", "Labour"),
+      profit: r2(income - expense),
+      sold: sold.sold,
+      received: sold.received,
+      newDue: sold.owed,
+      receivable: duesAt(buyerDues, r.to),
+      payable: duesAt(supplierDues, r.to),
+      cash: sheet?.cash_close ?? null,
+      bank: sheet?.bank_close ?? null,
+      herd: herdAt(herd, r.to),
+      births: calvings.filter((c) => inRange(c.event_date, r)).length,
+      animalsSold: left("sold"),
+      animalsDead: left("dead"),
+      birdsDead: logs.filter((l) => inRange(l.log_date, r)).reduce((n, l) => n + Number(l.mortality ?? 0), 0),
+    };
+  };
+  const now = side(pair.now, 0);
+  const before = side(pair.before, 1);
+
+  const rows: Cell[][] = [];
+  const looks = new Map<number, RowLook>();
+  const head = (label: string) => {
+    looks.set(rows.length, { as: "head" });
+    rows.push([label, "", "", ""]);
+  };
+  const line = (label: string, key: keyof typeof now, fmt: RowLook["fmt"] = "money", as?: "total") => {
+    const [a, b] = [now[key], before[key]];
+    looks.set(rows.length, { fmt, as });
+    rows.push([label, a, b, a === null || b === null ? null : r2(a - b)]);
+  };
+  if (farm.has_dairy) {
+    head(t("reports.sum.milk"));
+    line(t("reports.sum.milkMade"), "milk", "number");
+    line(t("reports.sum.milkSold"), "milkSold", "number");
+    line(t("reports.sum.litreCost"), "litreCost", "exact");
+    line(t("reports.sum.litrePrice"), "litrePrice", "exact");
+  }
+  if (farm.has_layer) {
+    head(t("reports.sum.eggs"));
+    line(t("reports.sum.eggsMade"), "eggs", "number");
+    line(t("reports.sum.eggsSold"), "eggsSold", "number");
+    line(t("reports.sum.eggCost"), "eggCost", "exact");
+  }
+  head(t("reports.group.money"));
+  line(t("finance.income"), "income");
+  line(t("finance.expenses"), "expense");
+  line(`– ${o("finance_category", "Feed")}`, "feed");
+  line(`– ${o("finance_category", "Medicine & vet")}`, "medicine");
+  line(`– ${o("finance_category", "Labour")}`, "labour");
+  line(t("finance.profit"), "profit", "money", "total");
+  head(t("reports.sum.sales"));
+  line(t("reports.sum.sold"), "sold");
+  line(t("sales.received"), "received");
+  line(t("sales.newDue"), "newDue");
+  head(t("reports.sum.balance"));
+  line(t("cash.receivable"), "receivable");
+  line(t("cash.payable"), "payable");
+  if (started) {
+    line(t("cash.accountName.cash"), "cash");
+    line(t("cash.accountName.bank"), "bank");
+  }
+  if (animals) {
+    head(t("reports.group.animals"));
+    line(t("reports.sum.herd"), "herd", "number");
+    if (breedsAnimals(farm)) line(t("reports.sum.births"), "births", "number");
+    line(t("reports.sum.animalsSold"), "animalsSold", "number");
+    line(t("reports.sum.animalsDead"), "animalsDead", "number");
+  }
+  if (poultry) {
+    head(t("reports.sum.birds"));
+    line(t("reports.sum.birdsDead"), "birdsDead", "number");
+  }
+  // A month still running is compared with the same days of the month before.
+  const label = (r: Range) => (pair.partial ? t("reports.sum.upTo", { month: f.month(r.from), n: f.number(Number(r.to.slice(8))) }) : f.month(r.from));
+  const cur = (n: number) => f.money(n, farm.currency);
+  return {
+    header: [t("reports.sum.item"), label(pair.now), label(pair.before), t("reports.sum.change")],
+    rows,
+    looks,
+    tiles: [
+      ...(farm.has_dairy ? [[t("reports.sum.milkMade"), f.number(now.milk, 1)] as [string, string]] : []),
+      [t("finance.income"), cur(now.income)],
+      [t("finance.expenses"), cur(now.expense)],
+      [t("finance.profit"), cur(now.profit)],
+    ],
+    ...pair.now,
+  };
+}
+
+async function dues({ supabase, farm }: Ctx): Promise<SummaryReport> {
+  const { t, f } = await getI18n();
+  type Party = { id: string; name: string; phone: string | null; due: number; last_payment: string | null };
+  const [buyers, sales, suppliers, moves] = await Promise.all([
+    read<Party>(supabase.from("buyer_balances").select("id, name, phone, due, last_payment").eq("farm_id", farm.id).gt("due", 0)),
+    read<Sale>(supabase.from("sales").select("id, buyer_id, sale_date, amount, paid_amount").eq("farm_id", farm.id).not("buyer_id", "is", null)),
+    read<Party>(supabase.from("supplier_balances").select("id, name, phone, due, last_payment").eq("farm_id", farm.id).gt("due", 0)),
+    read<StockMove>(supabase.from("inventory_moves").select("id, supplier_id, move_date, move_type, total_cost, paid_amount").eq("farm_id", farm.id).eq("move_type", "purchase").not("supplier_id", "is", null)),
+  ]);
+  const rows: Cell[][] = [];
+  const looks = new Map<number, RowLook>();
+  const part = (title: string, parties: Party[], entries: (id: string) => { day: string; owed: number }[]) => {
+    looks.set(rows.length, { as: "head" });
+    rows.push([title, "", "", "", "", "", ""]);
+    const lines = parties.map((p) => ({ p, a: ageDue(Number(p.due), entries(p.id), today()) })).sort((x, y) => y.a.total - x.a.total);
+    for (const { p, a } of lines) rows.push([p.name, p.phone, a.d30, a.d60, a.older, a.total, p.last_payment]);
+    const sum = (k: "d30" | "d60" | "older" | "total") => r2(lines.reduce((n, l) => n + l.a[k], 0));
+    looks.set(rows.length, { as: "total" });
+    rows.push([t("period.total"), "", sum("d30"), sum("d60"), sum("older"), sum("total"), ""]);
+    return sum("total");
+  };
+  const owedToUs = part(t("cash.receivable"), buyers, (id) => sales.filter((s) => s.buyer_id === id).map((s) => ({ day: s.sale_date, owed: Number(s.amount) - Number(s.paid_amount) })));
+  const weOwe = part(t("cash.payable"), suppliers, (id) => moves.filter((m) => m.supplier_id === id).map((m) => ({ day: m.move_date, owed: purchaseOwed(m) })));
+  return {
+    header: [t("reports.col.name"), t("reports.sum.phone"), t("reports.sum.d30"), t("reports.sum.d60"), t("reports.sum.older"), t("period.total"), t("reports.sum.lastPaid")],
+    rows: buyers.length + suppliers.length ? rows : [],
+    looks,
+    money: [2, 3, 4, 5],
+    tiles: [
+      [t("cash.receivable"), f.money(owedToUs, farm.currency)],
+      [t("cash.payable"), f.money(weOwe, farm.currency)],
+    ],
+  };
+}
+
+async function cows({ supabase, farm }: Ctx, range: Range): Promise<SummaryReport> {
+  const { t, f } = await getI18n();
+  const before = rangeBefore(range);
+  const [animals, milk] = await Promise.all([
+    read<{ id: string; tag_number: string; name: string | null }>(supabase.from("cattle").select("id, tag_number, name").eq("farm_id", farm.id)),
+    read<{ cattle_id: string; record_date: string; quantity_liters: number }>(supabase.from("milk_records").select("id, cattle_id, record_date, quantity_liters").eq("farm_id", farm.id).gte("record_date", before.from).lte("record_date", range.to)),
+  ]);
+  const name = new Map(animals.map((a) => [a.id, `${a.tag_number}${a.name ? ` · ${a.name}` : ""}`]));
+  const list = milkPerCow(milk, range);
+  const litres = (n: number) => t("common.litersShort", { n: f.number(n, 1) });
+  const change = (now: number, was: number | null) => (was ? `${now >= was ? "+" : "−"}${f.number(Math.abs(((now - was) / was) * 100), 0)}%` : null);
+  return {
+    header: [t("reports.sum.rank"), t("reports.col.animal"), t("reports.sum.milkDays"), t("reports.sum.totalLitres"), t("reports.sum.avgDay"), t("reports.sum.bestDay"), t("reports.sum.avgBefore"), t("reports.sum.change")],
+    rows: list.map((c, i) => [i + 1, name.get(c.cow), c.days, c.total, c.avg, c.best, c.before, change(c.avg, c.before)]),
+    sums: [3],
+    tiles: list.length
+      ? [
+          [t("reports.sum.bestCow"), `${name.get(list[0].cow) ?? "—"} (${litres(list[0].avg)})`],
+          [t("reports.sum.lowestCow"), `${name.get(list[list.length - 1].cow) ?? "—"} (${litres(list[list.length - 1].avg)})`],
+        ]
+      : [],
+    ...range,
+  };
+}
+
+async function payrollReport({ supabase, farm }: Ctx, month: string): Promise<SummaryReport> {
+  const { t, f } = await getI18n();
+  type Staff = Parameters<typeof loadStaffLedgers>[2][number] & { name: string };
+  const now = today();
+  const [staff, payments] = await Promise.all([
+    read<Staff>(supabase.from("staff").select("*").eq("farm_id", farm.id).order("name")),
+    read<{ staff_id: string; pay_month: string; amount: number }>(supabase.from("staff_payments").select("id, staff_id, pay_month, amount").eq("farm_id", farm.id).eq("pay_type", "advance").gte("pay_month", `${month}-01`)),
+  ]);
+  const ledgers = await loadStaffLedgers(supabase, farm.id, staff, now);
+  const rows: Cell[][] = [];
+  for (const s of staff) {
+    const l = ledgers.get(s.id);
+    if (!l) continue;
+    const at = l.months.findIndex((m) => m.month === month);
+    if (at < 0) {
+      // Left before this month with money still open: it is still shown.
+      const last = l.months[l.months.length - 1];
+      if (last && last.month < month && last.closing !== 0) rows.push([s.name, 0, 0, 0, 0, last.closing, 0, 0, 0, last.closing]);
+      continue;
+    }
+    const m = l.months[at];
+    const opening = at > 0 ? l.months[at - 1].closing : l.opening;
+    // The account's last month also carries money noted for later months.
+    const last = at === l.months.length - 1;
+    const advance = r2(payments.filter((p) => p.staff_id === s.id && (p.pay_month.slice(0, 7) === month || last)).reduce((n, p) => n + Number(p.amount), 0));
+    rows.push([s.name, r2(m.earned + m.deduction), m.absent + m.halfDays / 2, m.deduction, m.earned, opening, r2(m.paid - advance), advance, m.bonus, m.closing]);
+  }
+  const closing = rows.map((r) => Number(r[9]));
+  const bounds = monthBounds(month)!;
+  return {
+    header: [t("reports.col.name"), t("staff.colSalary"), t("reports.sum.absent"), t("reports.sum.cut"), t("reports.sum.earned"), t("reports.sum.opening"), t("reports.sum.salaryPaid"), t("reports.sum.advance"), t("reports.sum.bonus"), t("reports.sum.payDue")],
+    rows,
+    money: [1, 3, 4, 5, 6, 7, 8, 9],
+    sums: [1, 3, 4, 5, 6, 7, 8, 9],
+    tiles: [
+      [t("reports.sum.stillOwed"), f.money(closing.reduce((n, c) => n + Math.max(0, c), 0), farm.currency)],
+      [t("reports.sum.takenAhead"), f.money(closing.reduce((n, c) => n + Math.max(0, -c), 0), farm.currency)],
+    ],
+    from: bounds.from,
+    to: bounds.to < now ? bounds.to : now,
+  };
+}
+
+async function milkStock(ctx: Ctx, range: Range): Promise<SummaryReport> {
+  const { t, f } = await getI18n();
+  const stock = await loadMilkStock(ctx);
+  const days = (stock?.days ?? []).filter((d) => inRange(d.day, range));
+  const litres = (n: number) => t("common.litersShort", { n: f.number(n, 1) });
+  return {
+    header: [t("reports.col.date"), t("mstock.before"), t("mstock.made"), t("mstock.sold"), t("mstock.used"), t("mstock.kind.count"), t("mstock.left")],
+    rows: days.map((d) => [d.day, d.opening, d.made, d.sold, d.used, d.counted, d.closing]),
+    sums: [2, 3, 4, 5],
+    tiles: days.length ? [[t("mstock.before"), litres(days[0].opening)], [t("mstock.left"), litres(days[days.length - 1].closing)]] : [],
+    byDate: true,
+    ...range,
+  };
+}
+
+async function costs(ctx: Ctx, range: Range): Promise<SummaryReport> {
+  const { supabase, farm } = ctx;
+  const { t, f, o } = await getI18n();
+  const [ledger, sums] = await Promise.all([
+    read<{ txn_date: string; category: string; amount: number }>(supabase.from("finance_ledger").select("txn_date, category, amount, source, source_id").eq("farm_id", farm.id).eq("txn_type", "expense").gte("txn_date", range.from).lte("txn_date", range.to)),
+    farm.has_dairy ? summary(ctx, range) : [],
+  ]);
+  const { months, lines, total } = costsByMonth(ledger);
+  // Up to twelve months fit side by side; a longer time shows its totals only.
+  const shown = months.length > 1 && months.length <= 12 ? months : [];
+  const rows: Cell[][] = lines.map((l) => [o("finance_category", l.category), ...(shown.length ? l.months : []), l.total, `${f.number(l.share, 1)}%`]);
+  const looks = new Map<number, RowLook>();
+  if (rows.length) {
+    looks.set(rows.length, { as: "total" });
+    rows.push([t("period.total"), ...shown.map((_, i) => r2(lines.reduce((n, l) => n + l.months[i], 0))), total, ""]);
+  }
+  const hasOther = Boolean(farm.has_fattening || farm.has_goat || farm.has_broiler);
+  const all = addSummaries(sums);
+  const perLitre = (s: MonthSummary | null | undefined) => (s ? monthResults(s, farm.has_dairy, farm.has_layer, hasOther).dairy.costPerUnit : null);
+  const allCost = perLitre(all);
+  if (rows.length && all && Number(all.milk_litres) > 0) {
+    const of = shown.map((m) => sums.find((s) => s.month.startsWith(m)));
+    looks.set(rows.length, { fmt: "number" });
+    rows.push([t("reports.sum.milkMade"), ...of.map((s) => Number(s?.milk_litres ?? 0)), Number(all.milk_litres), ""]);
+    looks.set(rows.length, { fmt: "exact", as: "total" });
+    rows.push([t("reports.sum.litreCost"), ...of.map((s) => { const c = perLitre(s); return c === null ? null : r2(c); }), allCost === null ? null : r2(allCost), ""]);
+  }
+  return {
+    header: [t("reports.col.category"), ...shown.map((m) => f.month(m)), t("period.total"), t("reports.sum.share")],
+    rows,
+    looks,
+    money: [...shown.map((_, i) => i + 1), shown.length + 1],
+    tiles: [
+      [t("finance.expenses"), f.money(total, farm.currency)],
+      ...(allCost !== null ? [[t("reports.sum.litreCost"), f.moneyExact(allCost, farm.currency)] as [string, string]] : []),
+    ],
+    ...range,
+  };
+}
+
+async function stockNow({ supabase, farm }: Ctx): Promise<SummaryReport> {
+  const { t, f } = await getI18n();
+  const [items, lots] = await Promise.all([
+    read<StockItem>(supabase.from("inventory_stock").select("*").eq("farm_id", farm.id).eq("archived", false).order("name")),
+    read<{ id: string; item_id: string; quantity: number; expiry_date: string }>(supabase.from("inventory_moves").select("id, item_id, quantity, expiry_date").eq("farm_id", farm.id).eq("move_type", "purchase").not("expiry_date", "is", null)),
+  ]);
+  const now = today();
+  const soon = addDays(now, 30);
+  let low = 0;
+  let expiring = 0;
+  const rows = items.map((i): Cell[] => {
+    const left = Number(i.on_hand);
+    const expiry = lotsLeft(left, lots.filter((l) => l.item_id === i.id))[0]?.lot.expiry_date ?? null;
+    const notes: string[] = [];
+    if (isLow(i)) {
+      low++;
+      notes.push(t("stock.low"));
+    }
+    if (expiry && expiry <= soon) {
+      expiring++;
+      notes.push(t(expiry < now ? "reports.sum.expired" : "reports.sum.expiresSoon"));
+    }
+    const cost = i.avg_cost === null ? null : r2(Number(i.avg_cost));
+    return [i.name, t(`stock.kind.${i.kind}`), left, t(`stock.unit.${i.unit}`), cost, cost === null ? null : r2(Math.max(0, left) * Number(i.avg_cost)), daysLeft(i), expiry, notes.join(", ")];
+  });
+  const value = rows.reduce((n, r) => n + Number(r[5] ?? 0), 0);
+  return {
+    header: [t("reports.col.item"), t("reports.col.type"), t("reports.sum.onHand"), t("reports.col.unit"), t("reports.sum.avgCost"), t("reports.sum.value"), t("reports.sum.daysLeft"), t("reports.sum.expiry"), t("reports.sum.state")],
+    rows,
+    // The average price stays a plain number: money is shown without paisa.
+    money: [5],
+    sums: [5],
+    tiles: [
+      [t("reports.sum.value"), f.money(value, farm.currency)],
+      [t("stock.low"), f.number(low)],
+      [t("reports.sum.expiresSoon"), f.number(expiring)],
+    ],
+  };
+}
+
+async function upcoming({ supabase, farm }: Ctx): Promise<SummaryReport> {
+  const { t, o, f } = await getI18n();
+  const now = today();
+  const until = addDays(now, UPCOMING_DAYS);
+  const animals = keepsAnimals(farm);
+  const poultry = keepsPoultry(farm);
+  type Animal = { id: string; tag_number: string; name: string | null; sex: string; species: string | null };
+  const [herd, health, events, flocks, flockHealth, rulesFor] = await Promise.all([
+    animals ? read<Animal>(supabase.from("cattle").select("id, tag_number, name, sex, species").eq("farm_id", farm.id).eq("status", "active").is("deleted_at", null)) : [],
+    animals ? read<HealthRecord>(supabase.from("health_records").select("*").eq("farm_id", farm.id)) : [],
+    breedsAnimals(farm) ? read<BreedingEventLite & { cattle_id: string }>(supabase.from("breeding_events").select("*").eq("farm_id", farm.id)) : [],
+    poultry ? read<{ id: string; name: string }>(supabase.from("flocks").select("id, name").eq("farm_id", farm.id).eq("status", "active").is("deleted_at", null)) : [],
+    poultry ? read<FlockHealthRecord>(supabase.from("flock_health_records").select("*").eq("farm_id", farm.id)) : [],
+    getAllBreedingRules({ supabase }),
+  ]);
+  const work: { date: string; who: string; what: string; detail: string | null }[] = [];
+  const byId = new Map(herd.map((a) => [a.id, `${a.tag_number}${a.name ? ` · ${a.name}` : ""}`]));
+  for (const d of dueItems(health, now, UPCOMING_DAYS)) {
+    const who = byId.get(d.record.cattle_id);
+    if (who) work.push({ date: d.record.next_due_date!, who, what: o("health_type", d.record.record_type), detail: d.record.product ?? d.record.description });
+  }
+  const flockName = new Map(flocks.map((x) => [x.id, x.name]));
+  for (const d of flockDueItems(flockHealth, now, UPCOMING_DAYS)) {
+    const who = flockName.get(d.record.flock_id);
+    if (who) work.push({ date: d.record.next_due_date!, who, what: o("health_type", d.record.record_type), detail: d.record.product });
+  }
+  const eventsOf = new Map<string, BreedingEventLite[]>();
+  for (const e of events) eventsOf.set(e.cattle_id, [...(eventsOf.get(e.cattle_id) ?? []), e]);
+  for (const a of herd) {
+    if (a.sex !== "female" || !eventsOf.has(a.id)) continue;
+    const s = reproStatus(eventsOf.get(a.id)!, now, rulesFor(a.species));
+    const add = (date: string | null, what: string) => date && date <= until && work.push({ date, who: byId.get(a.id)!, what, detail: null });
+    add(s.pregnancyCheckDue, t("breeding.alert.pregnancy_check"));
+    add(s.dryOffDue, t("breeding.alert.dry_off"));
+    add(s.expectedCalving, t("reports.sum.calving"));
+  }
+  work.sort((a, b) => a.date.localeCompare(b.date) || a.who.localeCompare(b.who, undefined, { numeric: true }));
+  const late = work.filter((w) => w.date < now).length;
+  return {
+    header: [t("reports.col.date"), t(poultry ? (animals ? "reports.sum.animalFlock" : "reports.col.flock") : "reports.col.animal"), t("reports.sum.work"), t("reports.col.description"), t("reports.sum.when")],
+    rows: work.map((w) => [w.date, w.who, w.what, w.detail, dueLabel(t, Math.round((Date.parse(w.date) - Date.parse(now)) / 86_400_000))]),
+    tiles: [[t("reports.sum.late"), f.number(late)]],
+    byDate: true,
+  };
+}

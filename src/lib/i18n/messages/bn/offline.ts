@@ -34,6 +34,7 @@ export const offline: Record<keyof typeof en, string> = {
   "offline.savedOnPhone": "ইন্টারনেট নেই — এই ফোনে জমা হলো। নেট ফিরলে নিজে পাঠানো হবে।",
   "offline.cannotStore": "ইন্টারনেট নেই, আর এই ব্রাউজারে জমা রাখা যাচ্ছে না। অনলাইনে এসে আবার চেষ্টা করুন।",
   "offline.wrongFarm": "এই এন্ট্রি অন্য খামারের জন্য করা। পাঠাতে সেই খামারে যান।",
+  "offline.otherTabFarm": "সংরক্ষণ হয়নি: অন্য ট্যাবে আপনি অন্য খামারে গেছেন। পাতাটি রিফ্রেশ করে খামারের নাম দেখে আবার সংরক্ষণ করুন।",
   "offline.offlineBar": "আপনি অফলাইনে আছেন",
   "offline.waiting": "{n}টি এন্ট্রি পাঠানো বাকি",
   "offline.waiting_one": "{n}টি এন্ট্রি পাঠানো বাকি",

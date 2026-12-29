@@ -75,7 +75,7 @@ export async function loadFarmReminders(db: Db, farm: FarmLike, at = new Date())
       : null,
     db.from("inventory_stock").select("id, name, unit, on_hand, low_stock").eq("farm_id", farm.id).eq("archived", false).not("low_stock", "is", null),
     db.from("buyer_balances").select("due").eq("farm_id", farm.id).gt("due", 0),
-    farm.has_dairy ? db.from("milk_records").select("record_date").eq("farm_id", farm.id).gte("record_date", weekAgo).limit(500) : null,
+    farm.has_dairy ? db.from("milk_records").select("record_date").eq("farm_id", farm.id).gte("record_date", weekAgo).order("record_date", { ascending: false }).limit(500) : null,
     farm.has_layer || farm.has_broiler
       ? db.from("flock_daily_logs").select("flock_id, log_date, eggs_collected, avg_weight_g").eq("farm_id", farm.id).gte("log_date", todayFn(-60)).limit(5000)
       : null,
@@ -156,7 +156,7 @@ export async function loadFarmReminders(db: Db, farm: FarmLike, at = new Date())
   if (fattens(farm) && onFeed.length > 0) {
     const [settings, { data: weights }] = await Promise.all([
       getFatteningSettings(db as never, farm.id),
-      db.from("cattle_weights").select("cattle_id, weigh_date").eq("farm_id", farm.id).gte("weigh_date", todayFn(-FATTEN_WEIGH_EVERY_DAYS)).in("cattle_id", onFeed.map((a) => a.id)),
+      db.from("cattle_weights").select("cattle_id, weigh_date").eq("farm_id", farm.id).gte("weigh_date", todayFn(-FATTEN_WEIGH_EVERY_DAYS)),
     ]);
     const weighed = new Set(((weights ?? []) as { cattle_id: string }[]).map((w) => w.cattle_id));
     fattening = {

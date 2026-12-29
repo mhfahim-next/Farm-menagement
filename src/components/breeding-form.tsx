@@ -154,6 +154,9 @@ export function BreedingForm({
           <Field label={t("breeding.checkedBy")}>
             <Input name="technician" defaultValue={record?.technician ?? ""} placeholder={t("breeding.checkedByPlaceholder")} />
           </Field>
+          <Field label={t("breeding.expectedCalving")} hint={t("breeding.checkCalvingHint")}>
+            <DateInput name="expected_calving_date" defaultValue={record?.expected_calving_date ?? ""} />
+          </Field>
         </>
       )}
 

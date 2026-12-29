@@ -28,8 +28,8 @@ export default async function SupplierAccountPage({ params, searchParams }: Page
   const { t, f } = await getI18n();
   const [{ data: row }, { data: moveRows }, { data: payRows }] = await Promise.all([
     supabase.from("supplier_balances").select("*").eq("id", id).eq("farm_id", farm.id).maybeSingle(),
-    supabase.from("inventory_moves").select("*, inventory_items(name, unit)").eq("supplier_id", id).eq("farm_id", farm.id).lte("move_date", to).order("move_date").order("created_at").limit(10000),
-    supabase.from("supplier_payments").select("*").eq("supplier_id", id).eq("farm_id", farm.id).lte("pay_date", to).order("pay_date").order("created_at").limit(10000),
+    supabase.from("inventory_moves").select("*, inventory_items(name, unit)").eq("supplier_id", id).eq("farm_id", farm.id).lte("move_date", to).order("move_date").order("created_at").limit(20000),
+    supabase.from("supplier_payments").select("*").eq("supplier_id", id).eq("farm_id", farm.id).lte("pay_date", to).order("pay_date").order("created_at").limit(20000),
   ]);
   const supplier = row as Supplier | null;
   if (!supplier) notFound();

@@ -29,7 +29,7 @@ export default async function StockItemPage({ params }: PageProps<"/dashboard/in
     supabase.from("inventory_stock").select("*").eq("id", id).eq("farm_id", farm.id).maybeSingle(),
     supabase.from("inventory_moves").select("*").eq("item_id", id).eq("farm_id", farm.id).order("move_date", { ascending: false }).order("created_at", { ascending: false }).limit(300),
     supabase.from("flocks").select("id, name").eq("farm_id", farm.id),
-    supabase.from("inventory_moves").select("*").eq("item_id", id).eq("farm_id", farm.id).eq("move_type", "purchase").order("move_date", { ascending: false }).limit(1000),
+    supabase.from("inventory_moves").select("*").eq("item_id", id).eq("farm_id", farm.id).eq("move_type", "purchase").order("move_date", { ascending: false }).limit(20000),
   ]);
   const item = itemRow as StockItem | null;
   if (!item) notFound();

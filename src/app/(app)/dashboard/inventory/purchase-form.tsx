@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { AccountField } from "@/components/account-field";
 import { ActionForm } from "@/components/action-form";
 import { DateInput } from "@/components/date-input";
 import { useI18n } from "@/components/i18n-provider";
@@ -13,6 +14,8 @@ export type PurchaseItem = { id: string; name: string; unit: ItemUnit; on_hand: 
 type Line = { key: number; item: string; qty: string; rate: string; amount: string; expiry: string };
 
 export type SavedPurchase = {
+  /** Cash or bank; missing while the database does not have it yet. */
+  account?: string;
   id: string;
   item: string;
   date: string;
@@ -182,6 +185,7 @@ export function PurchaseForm({
           <Input name="paid_amount" type="number" min="0" max={total ?? undefined} step="0.01" inputMode="decimal" required value={paidText} onChange={(e) => setPaidText(e.target.value)} />
         </Field>
       )}
+      {mode !== "none" && (!saved || saved.account) && <AccountField defaultValue={saved?.account} />}
       {mode !== "full" && total !== null && (
         <p aria-live="polite" className={`rounded-lg px-3 py-2 text-sm ${paid === null ? "bg-red-50 text-red-700" : "bg-amber-50 text-amber-900"}`} data-testid="will-owe">
           {paid === null ? t("sup.tooMuch") : t("sup.willOwe", { amount: money(total - paid) })}

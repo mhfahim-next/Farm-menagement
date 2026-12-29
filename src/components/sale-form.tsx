@@ -4,6 +4,8 @@ import Link from "@/components/local-link";
 import { useState } from "react";
 import { addSale } from "@/app/(app)/dashboard/sales/actions";
 import { eggCount, PRODUCT_DEFAULTS, PRODUCTS, SALE_UNITS, type Product, type SaleUnit } from "@/lib/trade";
+import { milkLeftOn, milkLitres } from "@/lib/milk-stock";
+import { AccountField } from "./account-field";
 import { ActionForm } from "./action-form";
 import { useI18n } from "./i18n-provider";
 import { Field, Input, Select } from "./ui";
@@ -23,6 +25,7 @@ export function SaleForm({
   meatFlocks = [],
   presetProduct,
   presetFlock,
+  milk,
 }: {
   buyers: BuyerOpt[];
   cattle: { id: string; label: string }[];
@@ -35,6 +38,8 @@ export function SaleForm({
   meatFlocks?: { id: string; name: string; live: number }[];
   presetProduct?: Product;
   presetFlock?: string;
+  /** The milk stock, when the farm keeps one: more than it holds can't be sold. */
+  milk?: { start: string; litres: number; days: { day: string; closing: number }[] } | null;
 }) {
   const { t, f } = useI18n();
   const [buyerId, setBuyerId] = useState(presetBuyer ?? "");
@@ -49,12 +54,15 @@ export function SaleForm({
   const usualRate = (p: Product, b?: BuyerOpt) => (p === "milk" ? b?.milk_rate : p === "eggs" ? b?.egg_rate : null);
   const [rate, setRate] = useState(String(usualRate(first, buyer) ?? ""));
   const [paid, setPaid] = useState("");
+  const [day, setDay] = useState(today);
 
   const q = Number(qty);
   const r = Number(rate);
   const total = qty !== "" && rate !== "" && q > 0 && r >= 0 ? Math.round(q * r * 100) / 100 : null;
   const paidNum = buyerId ? Math.min(Number(paid || 0), total ?? Infinity) : total ?? 0;
   const owed = total !== null && buyerId ? Math.max(0, Math.round((total - paidNum) * 100) / 100) : 0;
+  const milkLeft = product === "milk" && milk && day >= milk.start ? milkLeftOn(milk.litres, milk.days, day) : null;
+  const tooMuch = milkLeft !== null && q > 0 && milkLitres(q, unit) > milkLeft;
   const eggs = product === "eggs" && q > 0 ? eggCount(q, unit) : null;
   const perBird = product === "birds" && q > 0 && Number(heads) > 0 ? q / Number(heads) : null;
   const money = (n: number) => f.money(n, currency);
@@ -72,7 +80,7 @@ export function SaleForm({
   }
 
   return (
-    <ActionForm action={addSale} submitLabel={t("sales.saveSale")} successHref="/dashboard/sales">
+    <ActionForm action={addSale} submitLabel={t("sales.saveSale")} successHref="/dashboard/sales" successDay="sale_date">
       <div className="grid grid-cols-2 gap-3">
         <Field label={t("sales.product")}>
           <Select
@@ -83,7 +91,7 @@ export function SaleForm({
           />
         </Field>
         <Field label={t("common.date")}>
-          <DateInput name="sale_date" defaultValue={today} max={today} required />
+          <DateInput name="sale_date" defaultValue={today} onChange={setDay} max={today} required />
         </Field>
       </div>
 
@@ -151,7 +159,7 @@ export function SaleForm({
               name="unit"
               value={unit}
               onChange={(e) => setUnit(e.target.value as SaleUnit)}
-              options={SALE_UNITS.map((u) => ({ value: u, label: t(`sales.unitName.${u}`) }))}
+              options={SALE_UNITS.filter((u) => product !== "milk" || u === "litre" || u === "kg").map((u) => ({ value: u, label: t(`sales.unitName.${u}`) }))}
             />
           </Field>
         )}
@@ -159,6 +167,11 @@ export function SaleForm({
           <Input name="unit_price" type="number" min="0" step="0.01" inputMode="decimal" required value={rate} onChange={(e) => setRate(e.target.value)} />
         </Field>
       </div>
+      {milkLeft !== null && (
+        <p className={`-mt-2 text-sm ${tooMuch ? "font-medium text-red-700" : "text-stone-600"}`} data-testid="milk-left">
+          {t(tooMuch ? "mstock.tooMuch" : "mstock.inStock", { n: f.number(milkLeft, 2) })}
+        </p>
+      )}
       {perBird !== null && <p className="-mt-2 text-xs text-stone-500">{t("broiler.perBird", { kg: f.number(perBird, 2) })}</p>}
       {eggs !== null && <p className="-mt-2 text-xs text-stone-500">{t("sales.eggsEquals", { n: f.number(eggs) })}</p>}
 
@@ -203,6 +216,8 @@ export function SaleForm({
           <p className="mt-2 text-xs text-stone-500">{t("sales.cashNote")}</p>
         )}
       </div>
+
+      {(!buyerId || paidNum > 0) && <AccountField />}
 
       <Field label={t("common.notes")}>
         <Input name="notes" maxLength={500} />

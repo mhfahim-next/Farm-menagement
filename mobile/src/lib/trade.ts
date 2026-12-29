@@ -50,6 +50,8 @@ export type StockMove = {
   supplier_id?: string | null;
   /** Paid on the spot; null = paid in full. */
   paid_amount?: number | null;
+  /** Paid from the cash box or the bank. */
+  account?: "cash" | "bank";
   /** When the rest is to be paid, and when the goods expire (purchases, optional). */
   due_date?: string | null;
   expiry_date?: string | null;

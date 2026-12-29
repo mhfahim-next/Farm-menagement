@@ -1,5 +1,6 @@
 import "server-only";
 import { createClient } from "@supabase/supabase-js";
+import { allRowsFetch } from "@/lib/all-rows";
 import { SUPABASE_URL } from "@/lib/supabase/env";
 
 /**
@@ -10,5 +11,5 @@ import { SUPABASE_URL } from "@/lib/supabase/env";
 export function serviceClient() {
   const key = process.env.SUPABASE_SERVICE_ROLE_KEY?.trim();
   if (!key) return null;
-  return createClient(SUPABASE_URL, key, { auth: { persistSession: false, autoRefreshToken: false } });
+  return createClient(SUPABASE_URL, key, { global: { fetch: allRowsFetch() }, auth: { persistSession: false, autoRefreshToken: false } });
 }

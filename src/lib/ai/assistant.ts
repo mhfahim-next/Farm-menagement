@@ -1,6 +1,7 @@
 import "server-only";
 import Anthropic from "@anthropic-ai/sdk";
 import type { FarmContext } from "@/lib/auth";
+import { loadDryCows } from "@/lib/breeding-data";
 import { animalLabel } from "@/lib/cattle";
 import { today } from "@/lib/format";
 import { getToolParams } from "@/lib/tool-params";
@@ -218,6 +219,9 @@ async function propose(ctx: Ctx, name: string, input: Input): Promise<Proposal> 
     const entries = Array.isArray(input.entries) ? (input.entries as Input[]) : [];
     if (entries.length === 0) throw new ToolError("No cows or litres were given.");
     const animals = await animalsByTag(ctx, entries.map((e) => String(e.tag ?? "")));
+    const dry = await loadDryCows(ctx, date);
+    const dryTags = animals.filter((a) => dry.has(a.id)).map((a) => a.tag_number);
+    if (dryTags.length) throw new ToolError(`Dried off, so not milked on that day: ${dryTags.join(", ")}. Tell the user; if she gives milk again, the dry-off entry has to be deleted on the Breeding page first.`);
     const fields: [string, string][] = [["record_date", date], ["session", session]];
     const lines: string[] = [];
     let total = 0;

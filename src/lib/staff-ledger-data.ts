@@ -1,10 +1,11 @@
 import "server-only";
 import type { FarmContext } from "@/lib/auth";
-import { ledgerStart, staffLedger, type AttendanceStatus, type Ledger } from "@/lib/staff";
+import { ledgerStart, staffLedger, type AttendanceStatus, type Ledger, type PastSalary } from "@/lib/staff";
 
 type StaffRow = {
   id: string;
   monthly_salary: number | string;
+  salary_history?: PastSalary[] | null;
   join_date: string;
   left_date?: string | null;
   ledger_start?: string | null;
@@ -76,6 +77,7 @@ export async function loadStaffLedgers(
       s.id,
       staffLedger({
         monthlySalary: Number(s.monthly_salary),
+        salaryHistory: s.salary_history,
         start: starts.get(s.id)!,
         today,
         joinDate: s.join_date,

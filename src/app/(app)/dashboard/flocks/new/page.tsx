@@ -92,7 +92,7 @@ export default async function NewFlockPage({ searchParams }: PageProps<"/dashboa
               )}
             </div>
             <Field label={meat ? t("broiler.placedOn") : t("flocks.placedOn")}>
-              <DateInput name="placed_date" defaultValue={today()} required />
+              <DateInput name="placed_date" defaultValue={today()} max={today()} required />
             </Field>
             <Field label={t("common.notes")}>
               <Textarea name="notes" rows={2} />

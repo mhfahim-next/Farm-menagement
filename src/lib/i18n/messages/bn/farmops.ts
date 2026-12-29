@@ -16,6 +16,8 @@ export const farmops: Record<keyof typeof en, string> = {
   "staff.position": "পদ",
   "staff.worksOn": "কাজের জায়গা",
   "staff.salary": "মাসিক বেতন ({cur})",
+  "staff.raiseHint": "নতুন বেতন এই মাস থেকে ধরা হবে। আগের মাসগুলোতে আগের বেতনই থাকবে।",
+  "staff.salaryAllMonths": "আগের বেতন ভুল লেখা ছিল: সব মাসে নতুনটি ধরুন",
   "staff.joinDate": "যোগদানের তারিখ",
   "staff.module.dairy": "গরুর খামার",
   "staff.module.layer": "লেয়ার খামার",

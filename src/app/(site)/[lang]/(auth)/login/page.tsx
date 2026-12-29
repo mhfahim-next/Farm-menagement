@@ -34,6 +34,11 @@ export default async function LoginPage({ searchParams }: PageProps<"/[lang]/log
         <Field label={t("common.password")}>
           <Input name="password" type="password" autoComplete="current-password" required />
         </Field>
+        <p className="-mt-1 text-right text-sm">
+          <Link href="/forgot" className="font-medium text-emerald-700 hover:underline">
+            {t("auth.forgot")}
+          </Link>
+        </p>
       </ActionForm>
       <p className="mt-6 text-center text-sm text-stone-500">
         {t("auth.newHere")}{" "}

@@ -125,8 +125,19 @@ export function ledgerStart(opts: { chosen?: string | null; joinDate: string; fi
   return start;
 }
 
+/** An earlier salary: it counted for the months before `until` (YYYY-MM). */
+export type PastSalary = { until: string; amount: number | string };
+
+/** The salary that counted in a month; without a history, today's salary. */
+export function salaryIn(month: string, now: number, history?: PastSalary[] | null) {
+  const past = (history ?? []).filter((h) => h.until > month).sort((a, b) => a.until.localeCompare(b.until))[0];
+  return past ? Number(past.amount) : now;
+}
+
 export function staffLedger(opts: {
   monthlySalary: number;
+  /** Salaries before the last raises, so a raise leaves earlier months as they were. */
+  salaryHistory?: PastSalary[] | null;
   start: string;
   today: string;
   joinDate: string;
@@ -151,8 +162,9 @@ export function staffLedger(opts: {
       // Money noted for a later month (an advance on next month's pay) shows in the last row.
       return pm === m || (last && pm > m);
     });
+    const salary = salaryIn(m, opts.monthlySalary, opts.salaryHistory);
     const p = payroll(
-      opts.monthlySalary,
+      salary,
       m,
       opts.absences.filter((a) => a.att_date.slice(0, 7) === m),
       pay,
@@ -162,7 +174,7 @@ export function staffLedger(opts: {
     const firstDay = opts.joinDate.slice(0, 7) === m ? Number(opts.joinDate.slice(8, 10)) : 1;
     const lastDay = leftMonth === m ? Number(opts.leftDate!.slice(8, 10)) : days;
     const share = Math.max(0, lastDay - firstDay + 1) / days;
-    const earned = share < 1 ? round2(Math.max(0, opts.monthlySalary * share - p.deduction)) : p.payable;
+    const earned = share < 1 ? round2(Math.max(0, salary * share - p.deduction)) : p.payable;
     balance = round2(balance + earned - p.paid);
     months.push({
       month: m,

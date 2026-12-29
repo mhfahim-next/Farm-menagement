@@ -47,7 +47,7 @@ export type FlockFields = { eggs: string; broken: string; mortality: string; cul
 /** A flock's day: counts are whole numbers, feed and weight may have decimals. */
 export function flockEntry(flock_id: string, log_date: string, f: FlockFields, withWeight: boolean):
   | { ok: true; entry: FlockEntry }
-  | { ok: false; error: "entry.err.number" | "entry.err.whole" | "entry.err.none" } {
+  | { ok: false; error: "entry.err.number" | "entry.err.whole" | "entry.err.none" | "entry.err.broken" } {
   const counts = [f.eggs, f.broken, f.mortality, f.culled].map(parseNumber);
   const feed = parseNumber(f.feed);
   const weight = withWeight ? parseNumber(f.weight) : null;
@@ -56,6 +56,7 @@ export function flockEntry(flock_id: string, log_date: string, f: FlockFields, w
   if (counts.some((v) => v !== null && !Number.isInteger(v))) return { ok: false, error: "entry.err.whole" };
   if (all.every((v) => v === null)) return { ok: false, error: "entry.err.none" };
   const [eggs, broken, mortality, culled] = counts.map((v) => v ?? 0);
+  if (broken > eggs) return { ok: false, error: "entry.err.broken" };
   return {
     ok: true,
     entry: {
@@ -69,6 +70,25 @@ export function flockEntry(flock_id: string, log_date: string, f: FlockFields, w
       ...(withWeight ? { avg_weight_g: weight } : {}),
     },
   };
+}
+
+/** What a failed request says about itself. */
+export type Failure = { message?: string; name?: string; code?: string; status?: number | string; statusCode?: number | string };
+
+/**
+ * True when the server is there but can't answer just now (busy, restarting,
+ * sign-in being renewed): the same request may well work in a minute.
+ * `status` is the reply's HTTP status when the error doesn't carry one.
+ */
+export function isTemporary(e: Failure | null | undefined, status?: number) {
+  if (!e) return false;
+  const http = Number(status || e.status || e.statusCode || 0);
+  if ([401, 408, 429, 502, 503, 504].includes(http)) return true;
+  // Postgres: connection lost, too many connections, stopped or timed out, deadlock.
+  if (/^(08|53|57)...$|^(40001|40P01)$|^PGRST(00[0-3]|30[1-3])$/.test(e.code ?? "")) return true;
+  // A 500 with the database's own reason would only fail again.
+  if (http >= 500) return !e.code;
+  return /jwt expired|upstream connect error|service unavailable|bad gateway|gateway time-?out/i.test(e.message ?? "");
 }
 
 /** True when a save failed because the server could not be reached (not because it said no). */

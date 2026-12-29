@@ -1,37 +1,47 @@
 import type { Metadata } from "next";
 import Link from "@/components/local-link";
-import { ButtonLink, Card, Field, PageHeader } from "@/components/ui";
-import { requireRole, READERS } from "@/lib/auth";
+import { ReportList, type ReportCard } from "@/components/report-list";
+import { ButtonLink, PageHeader } from "@/components/ui";
+import { requireRole, READERS, STAFF } from "@/lib/auth";
 import { today } from "@/lib/format";
 import { getI18n } from "@/lib/i18n/server";
 import { getPlanContext } from "@/lib/plans";
-import { keepsAnimals, keepsPoultry } from "@/lib/modules";
-import { DateInput } from "@/components/date-input";
+import { keepsAnimals, keepsPoultry, type FarmKinds } from "@/lib/modules";
+import type { Kind } from "@/lib/report-data";
+import { datePresets } from "@/lib/report-sums";
+import { mayRead } from "@/lib/summary-reports";
 
 export async function generateMetadata(): Promise<Metadata> {
   const { t } = await getI18n();
   return { title: t("reports.meta") };
 }
 
-const reports = [
-  { kind: "cattle", dated: false, dairy: true },
-  { kind: "milk", dated: true, dairy: true },
-  { kind: "weights", dated: true, dairy: true },
-  { kind: "health", dated: true, dairy: true },
-  { kind: "breeding", dated: true, dairy: true },
-  { kind: "flocks", dated: true, layer: true },
-  { kind: "sales", dated: true },
-  { kind: "stock", dated: true },
-  { kind: "finance", dated: true },
-] as const;
+type Entry = { kind: Kind; uses: ReportCard["uses"]; if?: (farm: FarmKinds) => boolean };
+const dairy = (f: FarmKinds) => f.has_dairy;
+
+const GROUPS: { key: "summary" | "money" | "milk" | "animals" | "poultry" | "stock"; reports: Entry[] }[] = [
+  { key: "summary", reports: [{ kind: "monthly", uses: "month" }, { kind: "upcoming", uses: "none" }] },
+  { key: "money", reports: [{ kind: "finance", uses: "range" }, { kind: "costs", uses: "range" }, { kind: "sales", uses: "range" }, { kind: "dues", uses: "none" }] },
+  { key: "milk", reports: [{ kind: "milk", uses: "range", if: keepsAnimals }, { kind: "cows", uses: "range", if: keepsAnimals }, { kind: "milkstock", uses: "range", if: dairy }] },
+  { key: "animals", reports: [{ kind: "cattle", uses: "none", if: keepsAnimals }, { kind: "weights", uses: "range", if: keepsAnimals }, { kind: "health", uses: "range", if: keepsAnimals }, { kind: "breeding", uses: "range", if: keepsAnimals }] },
+  { key: "poultry", reports: [{ kind: "flocks", uses: "range", if: keepsPoultry }] },
+  { key: "stock", reports: [{ kind: "stocknow", uses: "none" }, { kind: "stock", uses: "range" }, { kind: "payroll", uses: "month" }] },
+];
 
 export default async function ReportsPage() {
   const { farm, role } = await requireRole(READERS);
   const { t } = await getI18n();
   const { plan } = await getPlanContext();
   const allowed = Boolean(plan?.can_export);
+  const canDownload = allowed && STAFF.includes(role); // the export refuses view-only members
   const canUpgrade = role === "owner" || role === "manager";
-  const shown = reports.filter((r) => !("dairy" in r && r.dairy && !keepsAnimals(farm)) && !("layer" in r && r.layer && !keepsPoultry(farm)));
+  const groups = GROUPS.map((g) => ({
+    key: g.key,
+    title: t(`reports.group.${g.key}`),
+    reports: g.reports
+      .filter((r) => mayRead(r.kind, role) && (!r.if || r.if(farm)))
+      .map((r) => ({ kind: r.kind, uses: r.uses, title: t(`reports.${r.kind as "sales"}`), description: t(`reports.${r.kind as "sales"}Desc`) })),
+  })).filter((g) => g.reports.length > 0);
 
   return (
     <>
@@ -47,36 +57,7 @@ export default async function ReportsPage() {
         </div>
       )}
 
-      <div className="grid gap-5 md:grid-cols-2">
-        {shown.map((r) => (
-          <Card key={r.kind} title={t(`reports.${r.kind}`)} description={t(`reports.${r.kind}Desc`)} className={allowed ? "" : "opacity-60"}>
-            <form action="/dashboard/reports/export" method="get" data-download className="grid gap-3">
-              <input type="hidden" name="kind" value={r.kind} />
-              {r.dated && (
-                <div className="grid grid-cols-2 gap-3">
-                  <Field label={t("reports.from")}>
-                    <DateInput name="from" defaultValue={today(-29)} disabled={!allowed} />
-                  </Field>
-                  <Field label={t("reports.to")}>
-                    <DateInput name="to" defaultValue={today()} disabled={!allowed} />
-                  </Field>
-                </div>
-              )}
-              <div>
-                <button
-                  type="submit"
-                  disabled={!allowed}
-                  data-testid={`export-${r.kind}`}
-                  className="inline-flex items-center justify-center gap-2 rounded-lg border border-stone-300 bg-white px-4 py-2 text-sm font-medium text-stone-800 hover:bg-stone-50 disabled:cursor-not-allowed disabled:opacity-60"
-                >
-                  {allowed ? "⬇ " : "🔒 "}
-                  {t("reports.download")}
-                </button>
-              </div>
-            </form>
-          </Card>
-        ))}
-      </div>
+      <ReportList groups={groups} presets={datePresets(today())} today={today()} canDownload={canDownload} />
       <p className="mt-6 text-sm text-stone-500">
         <Link href="/dashboard/plan" className="text-emerald-700 hover:underline">
           {t("nav.plan")}

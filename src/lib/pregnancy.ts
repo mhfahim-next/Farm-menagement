@@ -61,11 +61,12 @@ export function pregnancyBoard<
   },
 >(animals: T[], today: string, gestationFor: (animal: T) => number): (T & { pregnancy: PregnancyProgress })[] {
   return animals
-    .filter((a) => a.status.state === "pregnant" && a.status.lastInsemination)
+    .filter((a) => a.status.state === "pregnant" && (a.status.lastInsemination || a.status.expectedCalving))
     .map((a) => ({
       ...a,
       pregnancy: pregnancyProgress({
-        serviceDate: a.status.lastInsemination!,
+        // Without a service on record, counted back from the expected day.
+        serviceDate: a.status.lastInsemination ?? addDays(a.status.expectedCalving!, -gestationFor(a)),
         expectedCalving: a.status.expectedCalving,
         gestationDays: gestationFor(a),
         today,

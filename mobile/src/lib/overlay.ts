@@ -20,6 +20,7 @@ import type {
   StockItem,
   StockMove,
   Today,
+  DryEvent,
   TxnRow,
 } from "./data";
 import { rowsOf, type OutboxEntry, type Row } from "./outbox-core";
@@ -198,6 +199,12 @@ function today(data: Today | null, farmId: string, day: string, entries: E[]): T
     litres: (base.litres ?? 0) + milk.reduce((s, e) => s + (e.kind === "milk" ? e.data.rows.reduce((t, r) => t + num(r.quantity_liters), 0) : 0), 0),
     eggs: (base.eggs ?? 0) + logs.reduce((s, e) => s + (e.kind === "flock" ? num(e.data.eggs_collected) : 0), 0),
   };
+}
+
+/** Dry-offs and calvings, with those still waiting on the phone. */
+function dryEvents(list: DryEvent[], entries: E[]): DryEvent[] {
+  const fresh = entries.flatMap((e) => (e.kind === "breeding" && ["dry_off", "calving"].includes(e.data.event_type) ? [{ id: e.data.id, cattle_id: e.data.cattle_id, event_type: e.data.event_type, event_date: e.data.event_date }] : []));
+  return merge([...list, ...fresh.filter((x) => !list.some((y) => y.id === x.id))], "breeding_events", entries, (r) => r as unknown as DryEvent);
 }
 
 function milkDay(data: MilkDay | null, farmId: string, day: string, session: string, entries: E[]): MilkDay | null {
@@ -490,6 +497,8 @@ export function overlay(key: string, data: unknown, entries: E[]): unknown {
       return today(data as Today | null, a, b, entries);
     case "milkday":
       return milkDay(data as MilkDay | null, a, b, c, entries);
+    case "dryoff":
+      return dryEvents((data as DryEvent[] | null) ?? [], entries.filter((e) => e.farmId === a));
     case "flocklog":
       return flockLog(data as FlockLog | null, a, b, entries);
     case "flocks": {

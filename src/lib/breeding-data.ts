@@ -1,5 +1,5 @@
 import "server-only";
-import { DEFAULT_BREEDING_RULES, GOAT_GESTATION_DAYS, rulesForSpecies, SHEEP_GESTATION_DAYS, breedingAlerts, reproStatus, type BreedingAlert, type BreedingEventLite, type BreedingRules, type ReproStatus } from "@/lib/breeding";
+import { DEFAULT_BREEDING_RULES, GOAT_GESTATION_DAYS, rulesForSpecies, SHEEP_GESTATION_DAYS, breedingAlerts, dryCowIds, reproStatus, type BreedingAlert, type BreedingEventLite, type BreedingRules, type ReproStatus } from "@/lib/breeding";
 import type { FarmContext } from "@/lib/auth";
 import { today } from "@/lib/format";
 import type { BreedingEvent } from "@/lib/types";
@@ -41,6 +41,18 @@ export async function getAllBreedingRules({ supabase }: Pick<FarmContext, "supab
     sheepGestationDays: data?.sheep_gestation_days ?? SHEEP_GESTATION_DAYS,
   };
   return (species?: string | null) => rulesForSpecies(cattle, species, small);
+}
+
+/** The cows that are dry on `day` (left off the milking sheet). */
+export async function loadDryCows({ supabase, farm }: Pick<FarmContext, "supabase" | "farm">, day: string) {
+  const { data, error } = await supabase
+    .from("breeding_events")
+    .select("cattle_id, event_type, event_date")
+    .eq("farm_id", farm.id)
+    .in("event_type", ["dry_off", "calving"])
+    .lte("event_date", day);
+  if (error) throw new Error(error.message);
+  return dryCowIds(data ?? [], day);
 }
 
 /** Loads every breeding-age female and works out where she is in her cycle. */

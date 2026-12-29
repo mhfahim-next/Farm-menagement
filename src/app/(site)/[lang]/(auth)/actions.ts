@@ -10,15 +10,12 @@ import type { ActionState } from "@/lib/types";
 import { recordPresence } from "@/lib/geo";
 import { SITE_URL } from "@/lib/site";
 import { localePath } from "@/lib/i18n/paths";
+import { sitePath } from "@/lib/safe-path";
 
 /** The signed-in app opens in the language of the page the person signed in on. */
 async function keepLocale() {
   const { locale } = await getI18n();
   (await cookies()).set(LOCALE_COOKIE, locale, { path: "/", maxAge: 60 * 60 * 24 * 365, sameSite: "lax" });
-}
-
-function safeNext(next: string | null) {
-  return next && next.startsWith("/") && !next.startsWith("//") ? next : "/dashboard";
 }
 
 export async function login(_: ActionState, formData: FormData): Promise<ActionState> {
@@ -43,7 +40,7 @@ export async function login(_: ActionState, formData: FormData): Promise<ActionS
     const { data: profile } = await supabase.from("profiles").select("account_type").eq("id", signedIn.user.id).maybeSingle();
     if (profile?.account_type === "doctor") redirect("/doctor");
   }
-  redirect(safeNext(wanted));
+  redirect(sitePath(wanted) ?? "/dashboard");
 }
 
 export async function signupDoctor(_: ActionState, formData: FormData): Promise<ActionState> {
@@ -120,14 +117,33 @@ export async function signup(_: ActionState, formData: FormData): Promise<Action
   return { success: t("auth.checkEmail") };
 }
 
+/** "Forgot password": emails a link that signs the person in and opens /new-password. */
+export async function sendPasswordReset(_: ActionState, formData: FormData): Promise<ActionState> {
+  const { t } = await getI18n();
+  const email = str(formData, "email");
+  if (!email || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return { error: t("auth.enterEmail") };
+  const origin = process.env.NEXT_PUBLIC_SITE_URL ? SITE_URL : ((await headers()).get("origin") ?? "");
+  const supabase = await createClient();
+  const { error } = await supabase.auth.resetPasswordForEmail(email, {
+    redirectTo: `${origin}/auth/confirm?next=${encodeURIComponent("/new-password")}`,
+  });
+  if (error) {
+    console.error("Password reset email failed:", error.message);
+    if (error.status === 429) return { error: t("auth.resetTooMany") };
+    if (!error.status || error.status >= 500) return { error: t("common.errorGeneric") };
+  }
+  await keepLocale();
+  // The same answer whether or not the address has an account.
+  return { success: t("auth.resetSent", { email }) };
+}
+
 /**
  * "Continue with Google": sends the browser to Google through Supabase, which
  * returns to /auth/confirm with a one-time code (PKCE; the verifier is kept in a cookie).
  */
 export async function signInWithGoogle(formData: FormData) {
   await keepLocale();
-  const wanted = str(formData, "next");
-  const next = wanted && wanted.startsWith("/") && !wanted.startsWith("//") ? wanted : "";
+  const next = sitePath(str(formData, "next"));
   const origin = process.env.NEXT_PUBLIC_SITE_URL ? SITE_URL : ((await headers()).get("origin") ?? "");
   const supabase = await createClient();
   const { data, error } = await supabase.auth.signInWithOAuth({

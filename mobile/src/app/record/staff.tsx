@@ -5,12 +5,13 @@ import { Button, Switch, Text, TextInput } from "react-native-paper";
 import { ChoiceChips, DateField, Label, NumberField } from "@/components/fields";
 import { FormError } from "@/components/form-error";
 import { FormScreen } from "@/components/form-screen";
-import { useOptions, useStaffMonth } from "@/lib/data";
+import { useOptions, useStaffLedgers, useStaffMonth } from "@/lib/data";
 import { farmToday } from "@/lib/dates";
+import { parseNumber } from "@/lib/entries";
 import { optionLabel, optionsOf } from "@/lib/options";
 import { usePrefs } from "@/lib/prefs";
 import { useOutbox } from "@/lib/outbox";
-import { diff } from "@/lib/outbox-core";
+import { diff, type Row } from "@/lib/outbox-core";
 import { STAFF_SECTIONS, staffEntry, uuid } from "@/lib/records";
 import { useSession } from "@/lib/session";
 import { useToast } from "@/lib/toast";
@@ -24,6 +25,9 @@ export default function StaffForm() {
   const options = useOptions();
   const { data } = useStaffMonth(farm?.id, farmToday().slice(0, 7));
   const old = id ? (data?.staff ?? []).find((s) => s.id === id) : undefined;
+  const ledger = useStaffLedgers(id ? farm?.id : undefined, farmToday()).data?.staff.find((s) => s.id === id);
+  // Absent until the server keeps past salaries.
+  const keepsHistory = ledger?.salary_history !== undefined;
   const toast = useToast();
   const { save } = useOutbox();
   const [name, setName] = useState(old?.name ?? "");
@@ -34,10 +38,14 @@ export default function StaffForm() {
   const [joinDate, setJoinDate] = useState(old?.join_date ?? farmToday());
   const [notes, setNotes] = useState(old?.notes ?? "");
   const [active, setActive] = useState(old?.active ?? true);
+  const [allMonths, setAllMonths] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [detail, setDetail] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const positions = optionsOf(options ?? null, "staff_position");
+
+  const newSalary = parseNumber(salary);
+  const raised = Boolean(old) && newSalary !== null && Number.isFinite(newSalary) && newSalary !== Number(old?.monthly_salary);
 
   const submit = async () => {
     if (!farm) return;
@@ -47,9 +55,9 @@ export default function StaffForm() {
     setBusy(true);
     const label = `${id ? t("staff.edit") : t("staff.add")} · ${r.entry.name}`;
     const was = (old ?? {}) as unknown as Record<string, unknown>;
-    const patch = diff({ ...r.entry, active }, was);
+    const patch: Row = { ...diff({ ...r.entry, active }, was), ...(raised && keepsHistory && allMonths ? { salary_history: null } : {}) };
     const res = id
-      ? await save({ kind: "update", farmId: farm.id, data: { table: "staff", id, patch, before: Object.fromEntries(Object.keys(patch).map((k) => [k, was[k] ?? null])), label } })
+      ? await save({ kind: "update", farmId: farm.id, data: { table: "staff", id, patch, before: Object.fromEntries(Object.keys(patch).map((k) => [k, k === "salary_history" ? (ledger?.salary_history ?? null) : (was[k] ?? null)])), label } })
       : await save({ kind: "insert", farmId: farm.id, data: { table: "staff", row: { id: uuid(), ...r.entry }, label } });
     setBusy(false);
     if (res.status === "error") {
@@ -94,6 +102,17 @@ export default function StaffForm() {
         </>
       )}
       <NumberField label={t("staff.salary")} value={salary} onChange={setSalary} testID="staff-salary" />
+      {raised && keepsHistory && (
+        <View style={{ gap: 4 }}>
+          <Text variant="bodySmall">{t("staff.raiseHint")}</Text>
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
+            <Text variant="bodyMedium" style={{ flex: 1 }}>
+              {t("staff.salaryAllMonths")}
+            </Text>
+            <Switch value={allMonths} onValueChange={setAllMonths} testID="staff-all-months" />
+          </View>
+        </View>
+      )}
       {!id && <DateField label={t("staff.joinDate")} value={joinDate} onChange={setJoinDate} />}
       <TextInput outlineStyle={inputRadius} mode="outlined" label={t("rec.notes")} value={notes} onChangeText={setNotes} multiline testID="staff-notes" />
       {id ? (

@@ -32,6 +32,7 @@ export const offline = {
   "offline.savedOnPhone": "No internet — saved on this phone. It will be sent automatically.",
   "offline.cannotStore": "No internet, and this browser cannot store entries. Try again when you are online.",
   "offline.wrongFarm": "This entry was made for another farm. Switch to that farm to send it.",
+  "offline.otherTabFarm": "Not saved: you switched to another farm in another tab. Refresh this page, check the farm's name, then save again.",
   "offline.offlineBar": "You are offline",
   "offline.waiting": "{n} entries waiting to send",
   "offline.waiting_one": "{n} entry waiting to send",

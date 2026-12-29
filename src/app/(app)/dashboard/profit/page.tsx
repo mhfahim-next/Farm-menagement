@@ -1,7 +1,10 @@
 import type { Metadata } from "next";
 import Link from "@/components/local-link";
-import { ButtonLink, Card, EmptyState, Input, PageHeader, StatCard, Table, Td } from "@/components/ui";
+import { ButtonLink, Card, EmptyState, PageHeader, StatCard, Table, Td } from "@/components/ui";
+import { PeriodBar } from "@/components/period-bar";
 import { requireRole, READERS } from "@/lib/auth";
+import { addMonths, monthBounds } from "@/lib/bill";
+import { costFrom, daySummary, periodOf } from "@/lib/daily";
 import { today } from "@/lib/format";
 import { getI18n } from "@/lib/i18n/server";
 import { keepsAnimals } from "@/lib/modules";
@@ -13,22 +16,31 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 export default async function ProfitPage({ searchParams }: PageProps<"/dashboard/profit">) {
-  const { supabase, farm } = await requireRole(READERS);
+  const { supabase, farm, role } = await requireRole(READERS);
   const { t, f } = await getI18n();
-  const sp = await searchParams;
-  const month = typeof sp.month === "string" && /^\d{4}-\d{2}$/.test(sp.month) ? sp.month : today().slice(0, 7);
-  const [y, m] = month.split("-").map(Number);
+  const period = periodOf(await searchParams, today());
+  const daily = period.mode === "day";
+  const month = period.value.slice(0, 7);
   // This month and the five before it, for the trend table.
-  const from = new Date(Date.UTC(y, m - 6, 1)).toISOString().slice(0, 10);
-  const to = new Date(Date.UTC(y, m, 0)).toISOString().slice(0, 10);
+  const from = `${addMonths(month, -5)}-01`;
+  const to = monthBounds(month)!.to;
 
   // Fattening, goats and broilers show their profit per animal / per batch on their own pages.
   const hasOther = Boolean(farm.has_fattening || farm.has_goat || farm.has_broiler);
-  const { data, error } = await supabase.rpc("farm_monthly_summary", { p_farm: farm.id, p_from: from, p_to: to });
-  if (error) throw new Error(error.message);
-  const months = (data ?? []) as MonthSummary[];
-  const current = months.find((r) => r.month.startsWith(month));
+  const summary = async (p_from: string, p_to: string) => {
+    const { data, error } = await supabase.rpc("farm_monthly_summary", { p_farm: farm.id, p_from, p_to });
+    if (error) throw new Error(error.message);
+    return (data ?? []) as MonthSummary[];
+  };
+  const [months, [day], last30] = await Promise.all([
+    summary(from, to),
+    daily ? summary(period.value, period.value) : Promise.resolve([] as MonthSummary[]),
+    daily ? summary(costFrom(period.value), period.value) : Promise.resolve([] as MonthSummary[]),
+  ]);
+  const current = daily ? day && daySummary(day, last30) : months.find((r) => r.month.startsWith(month));
   const res = current ? monthResults(current, farm.has_dairy, farm.has_layer, hasOther) : null;
+  const spent = day ? monthResults(day, farm.has_dairy, farm.has_layer, hasOther) : null;
+  const paidOut = spent ? (farm.has_dairy ? spent.dairy.cost : 0) + (farm.has_layer ? spent.layer.cost : 0) : 0;
 
   const money = (n: number) => f.money(n, farm.currency);
   // Per-litre / per-egg figures need paisa; the money formatter rounds to whole taka.
@@ -41,10 +53,10 @@ export default async function ProfitPage({ searchParams }: PageProps<"/dashboard
     return (
       <Card
         title={kind === "dairy" ? t("profit.dairyTitle") : t("profit.layerTitle")}
-        description={kind === "dairy" ? t("profit.dairyDesc", { n: f.number(r.produced, 1) }) : t("profit.layerDesc", { n: f.number(r.produced) })}
+        description={kind === "dairy" ? t(daily ? "profit.dairyDay" : "profit.dairyDesc", { n: f.number(r.produced, 1) }) : t(daily ? "profit.layerDay" : "profit.layerDesc", { n: f.number(r.produced) })}
       >
         {r.produced <= 0 ? (
-          <EmptyState title={kind === "dairy" ? t("profit.noMilk") : t("profit.noEggs")} />
+          <EmptyState title={kind === "dairy" ? t(daily ? "profit.noMilkDay" : "profit.noMilk") : t(daily ? "profit.noEggsDay" : "profit.noEggs")} />
         ) : (
           <>
             <div className="grid grid-cols-3 gap-2 text-center sm:gap-3">
@@ -98,6 +110,7 @@ export default async function ProfitPage({ searchParams }: PageProps<"/dashboard
 
   return (
     <>
+      <div className="print:hidden">
       <PageHeader
         title={t("profit.title")}
         description={t("profit.desc")}
@@ -109,21 +122,25 @@ export default async function ProfitPage({ searchParams }: PageProps<"/dashboard
           ) : undefined
         }
       />
-      <form className="mb-4 flex items-end justify-end gap-2">
-        <Input name="month" type="month" defaultValue={month} className="w-auto" aria-label={t("sales.month")} />
-        <button className="rounded-lg border border-stone-300 px-3 py-2 text-sm hover:bg-stone-50">{t("common.show")}</button>
-      </form>
+      </div>
+      <PeriodBar path="/dashboard/profit" period={period} role={role} farmName={farm.name} title={t("profit.title")} />
 
       {res && (
-        <div className="mb-6 grid gap-4 sm:grid-cols-3">
+        <div className="mb-6 grid gap-4 sm:grid-cols-3 print:grid-cols-3">
           <StatCard label={t("finance.income")} value={money((farm.has_dairy ? res.dairy.income : 0) + (farm.has_layer ? res.layer.income : 0))} tone="good" />
-          <StatCard label={t("finance.expenses")} value={money((farm.has_dairy ? res.dairy.cost : 0) + (farm.has_layer ? res.layer.cost : 0))} tone="bad" />
+          <StatCard label={t(daily ? "profit.dayCost" : "finance.expenses")} value={money((farm.has_dairy ? res.dairy.cost : 0) + (farm.has_layer ? res.layer.cost : 0))} tone="bad" />
           <StatCard
             label={t("finance.profit")}
             value={money((farm.has_dairy ? res.dairy.profit : 0) + (farm.has_layer ? res.layer.profit : 0))}
             tone={(farm.has_dairy ? res.dairy.profit : 0) + (farm.has_layer ? res.layer.profit : 0) >= 0 ? "good" : "bad"}
           />
         </div>
+      )}
+
+      {daily && (
+        <p className="mb-6 rounded-xl bg-sky-50 px-4 py-3 text-sm text-sky-900" data-testid="day-cost-note">
+          {t("profit.dayNote")} {t("profit.dayPaid", { amount: money(paidOut) })}
+        </p>
       )}
 
       {res && (
@@ -149,7 +166,7 @@ export default async function ProfitPage({ searchParams }: PageProps<"/dashboard
         </div>
       )}
 
-      <Card className="mt-6" title={t("profit.trendTitle")} description={t("profit.trendDesc")}>
+      <Card className="mt-6 print:hidden" title={t("profit.trendTitle")} description={t("profit.trendDesc")}>
         <Table
           head={[
             t("profit.month"),
@@ -183,13 +200,14 @@ export default async function ProfitPage({ searchParams }: PageProps<"/dashboard
         </Table>
       </Card>
 
-      <details className="mt-6 rounded-xl bg-stone-50 px-4 py-3 text-sm text-stone-700">
+      <details className="mt-6 rounded-xl bg-stone-50 print:hidden px-4 py-3 text-sm text-stone-700">
         <summary className="cursor-pointer font-medium text-stone-900">{t("profit.howTitle")}</summary>
         <ul className="mt-2 list-disc space-y-1 pl-5">
           <li>{t("profit.how1")}</li>
           <li>{t("profit.how2")}</li>
           <li>{t("profit.how3")}</li>
           <li>{t("profit.how4")}</li>
+          <li>{t("profit.how5")}</li>
         </ul>
       </details>
     </>

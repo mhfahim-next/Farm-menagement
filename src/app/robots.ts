@@ -8,7 +8,7 @@ export default function robots(): MetadataRoute.Robots {
         userAgent: "*",
         allow: [
           "/", "/blog", "/community", "/changelog", "/farm-management-software", "/contact", "/terms", "/privacy",
-          "/login", "/signup", "/doctor/signup",
+          "/login", "/signup", "/forgot", "/doctor/signup",
           // Search engines fetch these for the site icon in results.
           "/favicon.ico", "/favicon.svg", "/icons/", "/brand/",
         ],

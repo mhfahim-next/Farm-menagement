@@ -1,5 +1,6 @@
 import "server-only";
 import { createClient as createSupabaseClient } from "@supabase/supabase-js";
+import { allRowsFetch } from "@/lib/all-rows";
 import { SUPABASE_KEY, SUPABASE_URL } from "./env";
 
 /**
@@ -9,6 +10,7 @@ import { SUPABASE_KEY, SUPABASE_URL } from "./env";
  */
 export function createPublicClient() {
   return createSupabaseClient(SUPABASE_URL, SUPABASE_KEY, {
+    global: { fetch: allRowsFetch() },
     auth: { persistSession: false, autoRefreshToken: false },
   });
 }

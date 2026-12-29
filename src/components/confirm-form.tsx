@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useTransition, type ReactNode } from "react";
 import type { ActionState } from "@/lib/types";
+import { useFarmChanged } from "./farm-tab";
 import { useI18n } from "./i18n-provider";
 import { useReadOnly } from "./read-only";
 import { announceNavigation } from "./nav-progress";
@@ -35,6 +36,7 @@ export function ConfirmForm({
   const [pending, startTransition] = useTransition();
   const { toast } = useToast();
   const router = useRouter();
+  const farmChanged = useFarmChanged();
   if (useReadOnly()) return null;
 
   return (
@@ -42,6 +44,8 @@ export function ConfirmForm({
       className="inline-flex flex-col items-start gap-1"
       onSubmit={(e) => {
         e.preventDefault();
+        const other = farmChanged();
+        if (other) return toast("error", other);
         if (confirm && !window.confirm(confirm)) return;
         const formData = new FormData(e.currentTarget);
         startTransition(async () => {

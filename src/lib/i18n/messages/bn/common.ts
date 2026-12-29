@@ -31,6 +31,7 @@ export const common: Record<keyof typeof en, string> = {
   "common.errorGeneric": "কিছু একটা ভুল হয়েছে। আবার চেষ্টা করুন।",
   "common.dbDuplicate": "এই তথ্য দিয়ে আগেই একটি রেকর্ড আছে।",
   "common.dbRange": "কিছু মান অনুমোদিত সীমার বাইরে।",
+  "common.dbFuture": "তারিখ ভবিষ্যতের হতে পারবে না।",
   "common.dbForbidden": "এটি করার অনুমতি আপনার নেই।",
   "common.language": "ভাষা",
   "lang.en": "English",

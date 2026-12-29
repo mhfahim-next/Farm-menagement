@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { ClickRow } from "@/components/click-row";
+import { MilkStockCard } from "@/components/milk-stock-card";
 import { ButtonLink, Card, EmptyState, PageHeader, StatCard, Table, Td } from "@/components/ui";
 import { requireRole, READERS } from "@/lib/auth";
 import { today } from "@/lib/format";
@@ -12,7 +13,8 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 export default async function MilkPage() {
-  const { supabase, farm } = await requireRole(READERS);
+  const ctx = await requireRole(READERS);
+  const { supabase, farm } = ctx;
   if (!farm.has_dairy) notFound();
   const { t, f } = await getI18n();
   const [historyRes] = await Promise.all([
@@ -52,6 +54,8 @@ export default async function MilkPage() {
         <StatCard label={t("milk.last30")} value={liters(total30, 0)} />
         <StatCard label={t("milk.dailyAvg")} value={liters(days.length ? total30 / days.length : 0)} />
       </div>
+
+      <MilkStockCard ctx={ctx} />
 
       <div className="mt-6">
         <Card title={t("milk.totalsTitle")}>

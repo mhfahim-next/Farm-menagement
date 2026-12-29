@@ -2,10 +2,10 @@ import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 import { isLocale, LOCALE_COOKIE, type Locale } from "@/lib/i18n/core";
 import { isMissingFile, isSitePath, localePath, splitLocale } from "@/lib/i18n/paths";
-import { normalizeSiteUrl } from "@/lib/site";
+import { canonicalHost } from "@/lib/site";
 import { SUPABASE_KEY, SUPABASE_URL } from "./env";
 
-const PROTECTED_PREFIXES = ["/dashboard", "/onboarding", "/admin", "/suspended", "/doctor", "/invites"];
+const PROTECTED_PREFIXES = ["/dashboard", "/onboarding", "/admin", "/suspended", "/doctor", "/invites", "/new-password"];
 const PUBLIC_PAGES = ["/doctor/signup"];
 const AUTH_PAGES = ["/login", "/signup", "/doctor/signup"];
 
@@ -67,15 +67,18 @@ function localeRoute(request: NextRequest): LocaleRoute {
 }
 
 /**
- * On the production deployment, visits to the *.vercel.app address are sent
- * to the real domain (NEXT_PUBLIC_SITE_URL), so search engines see one site.
- * Preview deployments keep working on their own addresses.
+ * One address for the site (NEXT_PUBLIC_SITE_URL), so search engines see one
+ * site and people stay signed in: www.farmflows.app and farmflows.app are sent
+ * to whichever of the two is set there, and on the production deployment so
+ * are visits to the *.vercel.app address. Preview deployments and any other
+ * host keep working on their own addresses. The API is left alone: payment
+ * services and scheduled jobs don't follow redirects.
  */
 function canonicalHostRedirect(request: NextRequest) {
-  if (process.env.VERCEL_ENV !== "production" || !process.env.NEXT_PUBLIC_SITE_URL) return null;
-  const host = request.headers.get("host") ?? "";
-  const target = new URL(normalizeSiteUrl(process.env.NEXT_PUBLIC_SITE_URL));
-  if (!host.endsWith(".vercel.app") || host === target.host) return null;
+  if (request.method !== "GET" && request.method !== "HEAD") return null;
+  if (request.nextUrl.pathname.startsWith("/api/")) return null;
+  const target = canonicalHost(request.headers.get("host") ?? "", process.env.NEXT_PUBLIC_SITE_URL, process.env.VERCEL_ENV === "production");
+  if (!target) return null;
   const url = new URL(request.nextUrl.pathname + request.nextUrl.search, target);
   return NextResponse.redirect(url, 308);
 }
@@ -127,7 +130,8 @@ export async function updateSession(request: NextRequest) {
     // visitor to the login page in the language they last chose.
     const saved = request.cookies.get(LOCALE_COOKIE)?.value;
     url.pathname = localePath("/login", isLocale(saved) ? saved : "en");
-    url.search = `?next=${encodeURIComponent(pathname)}`;
+    url.searchParams.delete("_rsc");
+    url.search = `?next=${encodeURIComponent(pathname + url.search)}`;
     return NextResponse.redirect(url);
   }
 

@@ -1,5 +1,7 @@
 import { StyleSheet, View } from "react-native";
 import { Icon, Text, useTheme } from "react-native-paper";
+import { usePrefs } from "@/lib/prefs";
+import { ruleError } from "@/lib/rule-errors";
 
 /**
  * A clear error box under a form (read by screen readers). `detail` is the
@@ -7,7 +9,13 @@ import { Icon, Text, useTheme } from "react-native-paper";
  */
 export function FormError({ message, detail }: { message: string | null; detail?: string | null }) {
   const theme = useTheme();
+  const { t, n } = usePrefs();
   if (!message) return null;
+  const rule = ruleError(detail);
+  if (rule) {
+    message = t(rule.key, { n: rule.n === undefined ? "" : n(rule.n) });
+    detail = null;
+  }
   return (
     <View
       accessibilityRole="alert"

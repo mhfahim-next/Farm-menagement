@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { MANAGERS, requireRole, STAFF } from "@/lib/auth";
-import { dbError, wrongFarm, num, str } from "@/lib/form";
+import { accountOf, dbError, wrongFarm, num, str } from "@/lib/form";
 import { getI18n } from "@/lib/i18n/server";
 import { ITEM_KINDS, ITEM_UNITS, MOVE_TYPES, NEW_SUPPLIER, PAY_METHODS, PAY_MODES, purchasePaid, splitPaid, type ItemKind, type ItemUnit, type MoveType, type PayMode } from "@/lib/trade";
 import { dropReceipt, ownReceipt } from "@/lib/receipts";
@@ -144,7 +144,7 @@ export async function addPurchase(_: ActionState, formData: FormData): Promise<A
   const read = await readPurchase(supabase, farm.id, formData);
   if ("error" in read) return read;
   const receipt = read.rows.length > 1 ? crypto.randomUUID() : null;
-  const { error } = await supabase.from("inventory_moves").insert(read.rows.map((row) => ({ ...row, farm_id: farm.id, move_type: "purchase", receipt_id: receipt })));
+  const { error } = await supabase.from("inventory_moves").insert(read.rows.map((row) => ({ ...row, farm_id: farm.id, move_type: "purchase", receipt_id: receipt, ...accountOf(formData) })));
   if (error) return { error: dbError(t, error) };
   refresh();
   return { success: t("stock.saved.purchase") };
@@ -160,7 +160,7 @@ export async function updatePurchase(_: ActionState, formData: FormData): Promis
   if (!old) return { error: t("common.errorGeneric") };
   const read = await readPurchase(supabase, farm.id, formData);
   if ("error" in read) return read;
-  const { error } = await supabase.from("inventory_moves").update(read.rows[0]).eq("id", id).eq("farm_id", farm.id);
+  const { error } = await supabase.from("inventory_moves").update({ ...read.rows[0], ...(formData.has("account") ? { account: "cash", ...accountOf(formData) } : {}) }).eq("id", id).eq("farm_id", farm.id);
   if (error) return { error: dbError(t, error) };
   if (old.photo_path !== read.rows[0].photo_path) await dropReceipt(supabase, farm.id, old.photo_path);
   refresh();
@@ -205,7 +205,7 @@ export async function updateMove(_: ActionState, formData: FormData): Promise<Ac
 
 export async function addMove(_: ActionState, formData: FormData): Promise<ActionState> {
   const { supabase, farm } = await requireRole(STAFF);
-  const { t } = await getI18n();
+  const { t, f } = await getI18n();
   if (wrongFarm(formData, farm.id)) return { error: t("offline.wrongFarm") };
   const itemId = str(formData, "item_id");
   const type = str(formData, "move_type") as MoveType | null;
@@ -223,6 +223,13 @@ export async function addMove(_: ActionState, formData: FormData): Promise<Actio
   } else if (quantity === null || quantity <= 0) {
     return { error: t("stock.errQty") };
   }
+  // Set by entries saved offline; a second copy of the same entry is ignored.
+  const clientId = str(formData, "client_id");
+  // More than there is can't leave the stock (an entry sent later is kept: it already happened).
+  if ((type === "use" || type === "return") && !clientId) {
+    const { data: item } = await supabase.from("inventory_stock").select("on_hand").eq("id", itemId).eq("farm_id", farm.id).maybeSingle();
+    if (item && quantity > Number(item.on_hand)) return { error: t("stock.errNotEnough", { n: f.number(Math.max(0, Number(item.on_hand)), 3) }) };
+  }
 
   let unitCost: number | null = null;
   let totalCost: number | null = null;
@@ -239,8 +246,6 @@ export async function addMove(_: ActionState, formData: FormData): Promise<Actio
   }
   const flockId = str(formData, "flock_id");
   const usedBy = str(formData, "module");
-  // Set by entries saved offline; a second copy of the same entry is ignored.
-  const clientId = str(formData, "client_id");
 
   const { error } = await supabase.from("inventory_moves").insert({
     farm_id: farm.id,

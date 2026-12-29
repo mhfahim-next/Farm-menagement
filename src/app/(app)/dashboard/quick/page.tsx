@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { PageHeader } from "@/components/ui";
 import { QuickEntry, type QuickData } from "@/components/offline/quick-entry";
 import { MANAGERS, requireRole, STAFF } from "@/lib/auth";
+import { loadDryCows } from "@/lib/breeding-data";
 import { milkingCategories } from "@/lib/cattle";
 import { today } from "@/lib/format";
 import { getI18n } from "@/lib/i18n/server";
@@ -22,7 +23,7 @@ export default async function QuickEntryPage() {
   const { t, rows } = await getI18n();
   const isManager = MANAGERS.includes(role);
 
-  const [cows, flocks, logs, stock, staff] = await Promise.all([
+  const [cows, flocks, logs, stock, staff, dry] = await Promise.all([
     farm.has_dairy
       ? supabase
           .from("cattle")
@@ -50,6 +51,7 @@ export default async function QuickEntryPage() {
     isManager
       ? supabase.from("staff").select("id, name").eq("farm_id", farm.id).eq("active", true).order("name")
       : Promise.resolve({ data: [] }),
+    farm.has_dairy ? loadDryCows({ supabase, farm }, today()) : new Set<string>(),
   ]);
 
   const lastFeed: Record<string, string> = {};
@@ -68,7 +70,7 @@ export default async function QuickEntryPage() {
     hasLayer: keepsPoultry(farm),
     modules: farmModules(farm),
     isManager,
-    cows: (cows.data ?? []) as QuickData["cows"],
+    cows: ((cows.data ?? []) as QuickData["cows"]).filter((c) => !dry.has(c.id)),
     flocks: ((flocks.data ?? []) as { id: string; name: string }[]).map((x) => ({ ...x, lastFeed: lastFeed[x.id] ?? "" })),
     // Feed for flock logs must be measurable in kg.
     layerFeeds: items

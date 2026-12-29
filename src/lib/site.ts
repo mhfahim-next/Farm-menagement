@@ -16,6 +16,20 @@ export function normalizeSiteUrl(raw: string | undefined, fallback = "http://loc
   }
 }
 
+/**
+ * The host a visit belongs on when it isn't this one, or null to stay:
+ * "www." and the bare name lead to whichever `siteUrl` uses, and so does the
+ * production deployment's *.vercel.app address. Any other host stays.
+ */
+export function canonicalHost(host: string, siteUrl: string | undefined, vercelProduction: boolean): URL | null {
+  if (!siteUrl) return null;
+  const target = new URL(normalizeSiteUrl(siteUrl));
+  if (!host || host === target.host) return null;
+  const bare = (h: string) => h.replace(/^www\./, "");
+  const twin = bare(host) === bare(target.host);
+  return twin || (vercelProduction && host.endsWith(".vercel.app")) ? target : null;
+}
+
 /** Public site URL (set NEXT_PUBLIC_SITE_URL in production, e.g. https://www.farmflows.app). */
 export const SITE_URL = normalizeSiteUrl(process.env.NEXT_PUBLIC_SITE_URL);
 export const SITE_NAME = "FarmFlows";

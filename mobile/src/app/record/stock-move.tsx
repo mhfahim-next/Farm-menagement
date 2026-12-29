@@ -7,6 +7,7 @@ import { FormScreen } from "@/components/form-screen";
 import { PickOne } from "@/components/pick-one";
 import { useFlocks, useStock } from "@/lib/data";
 import { farmToday } from "@/lib/dates";
+import { isOnline } from "@/lib/net";
 import { useOutbox } from "@/lib/outbox";
 import { diff, type Row } from "@/lib/outbox-core";
 import { usePrefs } from "@/lib/prefs";
@@ -82,6 +83,9 @@ export default function StockMoveForm() {
       toast(t("stock.countMatches"));
       return router.back();
     }
+    // More than there is can't leave the stock (offline it is only recorded: it already happened).
+    const left = Number(item.on_hand) + (was ? Math.abs(Number(was.quantity)) : 0);
+    if (type !== "adjust" && isOnline() && Math.abs(r.entry.quantity) > left) return setError(t("stock.err.notEnough", { n: n(Math.max(0, left)) }));
     const label = `${item.name} · ${n(Math.abs(r.entry.quantity))} ${unit}`;
     let res;
     if (was) {

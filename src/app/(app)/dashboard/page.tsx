@@ -183,10 +183,10 @@ export default async function OverviewPage() {
             />
           </>
         )}
-        <StatCard href={staffHref("/dashboard/finance")} label={t("overview.incomeMonth")} value={f.money(income, farm.currency)} tone="good" />
-        <StatCard href={staffHref("/dashboard/finance")} label={t("overview.expensesMonth")} value={f.money(expense, farm.currency)} tone="bad" />
+        <StatCard href={staffHref(`/dashboard/finance?month=${today().slice(0, 7)}`)} label={t("overview.incomeMonth")} value={f.money(income, farm.currency)} tone="good" />
+        <StatCard href={staffHref(`/dashboard/finance?month=${today().slice(0, 7)}`)} label={t("overview.expensesMonth")} value={f.money(expense, farm.currency)} tone="bad" />
         <StatCard
-          href={staffHref("/dashboard/profit")}
+          href={staffHref(`/dashboard/profit?month=${today().slice(0, 7)}`)}
           label={t("overview.profitMonth")}
           value={f.money(income - expense, farm.currency)}
           tone={income - expense >= 0 ? "good" : "bad"}

@@ -30,6 +30,14 @@ export const UPCOMING: Upcoming[] = [
   },
   {
     status: "next",
+    title: { en: "Cash & bank sheet and milk in stock in the app", bn: "অ্যাপে ক্যাশ ও ব্যাংক শিট আর দুধের স্টক" },
+    body: {
+      en: "The daily cash and bank sheet, milk in stock and PDF reports are on the website now. Next: the same in the app.",
+      bn: "দৈনিক ক্যাশ ও ব্যাংক শিট, দুধের স্টক আর PDF রিপোর্ট এখন ওয়েবসাইটে আছে। এরপর অ্যাপেও আসবে।",
+    },
+  },
+  {
+    status: "next",
     title: { en: "Reminders on WhatsApp", bn: "WhatsApp-এ রিমাইন্ডার" },
     body: {
       en: "The morning summary on WhatsApp too, for phones where app notifications are easy to miss.",
@@ -63,6 +71,71 @@ export const UPCOMING: Upcoming[] = [
 ];
 
 export const RELEASES: Release[] = [
+  {
+    id: "2026-12-28-cash-bank-milk-stock",
+    date: "2026-12-28",
+    title: { en: "Cash and bank day by day, milk in stock, and daily sales and profit", bn: "দিনে দিনে ক্যাশ ও ব্যাংক, দুধের স্টক, আর দৈনিক বিক্রি ও লাভ" },
+    summary: {
+      en: "Know every evening how much cash, bank money and milk you have. On the website now; the app will follow.",
+      bn: "প্রতিদিন শেষে কত ক্যাশ, ব্যাংকে কত টাকা আর কত দুধ আছে জানুন। এখন ওয়েবসাইটে, পরে অ্যাপেও আসবে।",
+    },
+    changes: [
+      { type: "new", en: "Cash & bank sheet: one line for every day with opening balance, in, out and closing balance, and what buyers owe you and you owe suppliers. Print it or download it.", bn: "ক্যাশ ও ব্যাংক শিট: প্রতিদিনের এক লাইনে ওপেনিং ব্যালেন্স, ইন, আউট, ক্লোজিং ব্যালেন্স, সাথে ক্রেতার কাছে পাওনা আর সরবরাহকারীর দেনা। প্রিন্ট বা ডাউনলোড করা যায়।" },
+      { type: "new", en: "Say whether a sale, expense, purchase or salary was cash or bank/bKash, write down cash put in or taken from the bank, and count your money to match the books.", bn: "বিক্রি, খরচ, কেনা বা বেতন ক্যাশে না ব্যাংক/বিকাশে তা লিখুন, ব্যাংকে জমা বা তোলা লিখুন, আর টাকা গুনে হিসাব মেলান।" },
+      { type: "new", en: "Milk in stock: unsold milk carries over to the next day, and you can't sell more than you have. Milk for home, calves or spoiled is counted too.", bn: "দুধের স্টক: বিক্রি না হওয়া দুধ পরের দিনের হিসাবে যোগ হয়, আর স্টকের বেশি বিক্রি লেখা যায় না। বাসা, বাছুর বা নষ্ট দুধও হিসাবে থাকে।" },
+      { type: "new", en: "Sales, income & expense and profit for one day or a whole month, with arrows to move between days.", bn: "বিক্রি, আয়-ব্যয় আর লাভ এক দিনের বা পুরো মাসের, তীর চেপে আগের-পরের দিনে যান।" },
+      { type: "new", en: "Eight new reports: the month at a glance, dues by age, milk per cow, staff pay, costs and the cost of one litre of milk, stock today, milk in stock, and the next 30 days' work. Choose the dates once for all of them.", bn: "আটটি নতুন রিপোর্ট: এক পাতায় পুরো মাস, কত দিনের পুরোনো বাকি, গাভী ধরে দুধ, বেতন, খরচের ভাগ ও এক লিটার দুধের খরচ, স্টকের অবস্থা, দুধের স্টক আর আগামী ৩০ দিনের কাজ। তারিখ একবার বাছলেই সব রিপোর্টে চলে।" },
+      { type: "new", en: "Reports as PDF, ready for A4 paper. The milk report has morning and evening on one line, and fat % only if you want it.", bn: "রিপোর্ট এখন PDF-এও, A4 কাগজের মাপে। দুধের রিপোর্টে সকাল-বিকাল এক লাইনে, আর ফ্যাট % চাইলে তবেই।" },
+      { type: "fixed", en: "Reports download correctly for farms with a Bangla name, and dried-off cows no longer ask for milk.", bn: "বাংলা নামের খামারের রিপোর্ট এখন ঠিকমতো ডাউনলোড হয়, আর দুধ বন্ধ করা গরুর দুধ আর চাওয়া হয় না।" },
+    ],
+  },
+  {
+    id: "2026-12-27-suppliers-staff",
+    date: "2026-12-27",
+    title: { en: "Suppliers and dues, better stock, and one account per worker", bn: "সরবরাহকারী ও বাকি, আরও ভালো স্টক, আর কর্মীর এক হিসাব" },
+    summary: {
+      en: "See what you owe each supplier and each worker, without a notebook. On the website and in the app.",
+      bn: "কোন সরবরাহকারী আর কোন কর্মী কত পাবেন, খাতা ছাড়াই দেখুন। ওয়েবসাইটে ও অ্যাপে।",
+    },
+    changes: [
+      { type: "new", en: "Suppliers: buy on credit, pay part or all later, and print or share the supplier's account.", bn: "সরবরাহকারী: বাকিতে কিনুন, পরে কিছু বা পুরোটা দিন, আর সরবরাহকারীর হিসাব প্রিন্ট বা শেয়ার করুন।" },
+      { type: "new", en: "Several items on one receipt, with a photo of it, a date to pay by and an expiry date.", bn: "এক রসিদে কয়েকটি জিনিস, সাথে রসিদের ছবি, টাকা দেওয়ার তারিখ আর মেয়াদের তারিখ।" },
+      { type: "new", en: "Correct a purchase, send goods back, and compare prices between suppliers.", bn: "ভুল কেনা ঠিক করুন, মাল ফেরত দিন, আর সরবরাহকারীদের দাম তুলনা করুন।" },
+      { type: "new", en: "Medicine used for treatment and the cattle's daily feed can come off the stock.", bn: "চিকিৎসার ওষুধ আর গরুর দৈনিক খাবার স্টক থেকে কমানো যায়।" },
+      { type: "improved", en: "Staff pay is one running account: unpaid salary and advances carry over to the next month.", bn: "কর্মীর বেতন এখন একটানা হিসাব: বাকি বেতন আর অগ্রিম পরের মাসে চলে যায়।" },
+      { type: "fixed", en: "Many fixes after a full test: a raise no longer changes earlier months, dates in the future are refused, and an animal can't be sold twice.", bn: "পুরো পরীক্ষার পর অনেক কিছু ঠিক হয়েছে: বেতন বাড়ালে আগের মাস বদলায় না, ভবিষ্যতের তারিখ নেওয়া হয় না, আর এক পশু দুবার বিক্রি করা যায় না।" },
+    ],
+  },
+  {
+    id: "2026-12-06-activity-doctor-blog",
+    date: "2026-12-06",
+    title: { en: "Who did what on the farm, doctors' articles, and an easier app", bn: "খামারে কে কী করলেন, ডাক্তারদের লেখা, আর আরও সহজ অ্যাপ" },
+    summary: {
+      en: "Owners can see every change on the farm, and verified doctors can write for the blog.",
+      bn: "মালিক খামারের সব পরিবর্তন দেখতে পারেন, আর যাচাই করা ডাক্তাররা ব্লগে লিখতে পারেন।",
+    },
+    changes: [
+      { type: "new", en: "Activity log: who added, changed or deleted what, and when. For owners and managers.", bn: "কাজের খাতা: কে কখন কী যোগ করলেন, বদলালেন বা মুছলেন। মালিক ও ম্যানেজারের জন্য।" },
+      { type: "new", en: "Verified doctors can write blog articles; we check each one before it is published.", bn: "যাচাই করা ডাক্তাররা ব্লগে লিখতে পারেন; প্রকাশের আগে আমরা প্রতিটি লেখা দেখি।" },
+      { type: "new", en: "In the app: feed plan, pregnancy list, activity log, and a home screen with today's entries and the week's trend.", bn: "অ্যাপে: খাবারের তালিকা, গর্ভ ট্র্যাকার, কাজের খাতা, আর হোম পাতায় আজকের এন্ট্রি ও সপ্তাহের চিত্র।" },
+    ],
+  },
+  {
+    id: "2026-11-13-feed-plan-viewer",
+    date: "2026-11-13",
+    title: { en: "Feed plan for every cow, and a view-only role", bn: "প্রতিটি গরুর খাবারের তালিকা, আর শুধু দেখার ভূমিকা" },
+    summary: {
+      en: "How much to feed each animal today, and a safe way to let someone look without changing anything.",
+      bn: "আজ কোন পশুকে কতটা খাবার দেবেন, আর কাউকে কিছু বদলাতে না দিয়ে শুধু দেখতে দেওয়ার উপায়।",
+    },
+    changes: [
+      { type: "new", en: "Feed plan: today's concentrate, grass, straw and water for each animal from its weight and milk, plus a 30-day shopping list. Set your own rule or pick a ready one.", bn: "খাবারের তালিকা: ওজন আর দুধ দেখে প্রতিটি পশুর আজকের দানাদার, ঘাস, খড় ও পানি, সাথে ৩০ দিনের কেনার তালিকা। নিজের নিয়ম দিন বা তৈরি নিয়ম বাছুন।" },
+      { type: "new", en: "View-only member: sees the farm's records but can't add, change or delete. The owner can change a member's role any time.", bn: "শুধু দেখবেন এমন সদস্য: খামারের রেকর্ড দেখেন, কিন্তু যোগ, বদল বা মোছা যায় না। মালিক যেকোনো সময় ভূমিকা বদলাতে পারেন।" },
+      { type: "improved", en: "Dates show as day/month/year everywhere and can be typed, also with Bangla digits; times are Bangladesh time.", bn: "সব জায়গায় তারিখ দিন/মাস/বছর হিসেবে, বাংলা সংখ্যায়ও লেখা যায়; সময় বাংলাদেশের।" },
+      { type: "improved", en: "Tap a number card on the overview to open the page behind it.", bn: "ওভারভিউয়ের সংখ্যার কার্ডে চাপ দিলে সেই পাতা খোলে।" },
+      { type: "new", en: "Twenty more blog articles, five of them on vermicompost.", bn: "ব্লগে আরও বিশটি লেখা, পাঁচটি কেঁচো সার নিয়ে।" },
+    ],
+  },
   {
     id: "2026-11-08-bangla-addresses",
     date: "2026-11-08",

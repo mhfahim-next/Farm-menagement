@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { MANAGERS, requireRole, STAFF } from "@/lib/auth";
-import { dbError, num, str } from "@/lib/form";
+import { accountOf, dbError, num, str } from "@/lib/form";
 import { getI18n } from "@/lib/i18n/server";
 import { isModule, moduleAllowed, type Module } from "@/lib/modules";
 import { PAY_METHODS, PRODUCT_DEFAULTS, PRODUCTS, SALE_UNITS, type Product, type SaleUnit } from "@/lib/trade";
@@ -115,6 +115,7 @@ export async function addSale(_: ActionState, formData: FormData): Promise<Actio
     unit_price: unitPrice,
     amount,
     paid_amount: paid,
+    ...accountOf(formData),
     fat_percent: product === "milk" ? num(formData, "fat_percent") : null,
     snf_percent: product === "milk" ? num(formData, "snf_percent") : null,
     cattle_id: cattleId,

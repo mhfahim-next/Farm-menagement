@@ -2,7 +2,7 @@
 import { useCached } from "./cache";
 import type { OptionRow } from "./options";
 import { DEFAULT_RULES, type BreedingRules } from "./records";
-import { daysInMonth, ledgerStart, staffLedger, type AttendanceStatus, type Ledger } from "./staff";
+import { daysInMonth, ledgerStart, staffLedger, type AttendanceStatus, type Ledger, type PastSalary } from "./staff";
 import type { AnimalProfitData } from "./animal-profit";
 import type { MonthSummary } from "./profit";
 import type { StockMove } from "./trade";
@@ -287,7 +287,7 @@ export const useStaffMonth = (farmId: string | undefined, month: string) =>
   useCached(farmId ? `staff.${farmId}.${month}` : null, () => fetchStaffMonth(farmId!, month));
 
 /** A worker with the running-account fields (they are absent until the server has them). */
-export type StaffLedgerMember = StaffMember & { left_date?: string | null; ledger_start?: string | null; opening_balance?: number | string | null };
+export type StaffLedgerMember = StaffMember & { left_date?: string | null; ledger_start?: string | null; opening_balance?: number | string | null; salary_history?: PastSalary[] | null };
 
 /**
  * Every worker's running salary account (same rules as the website): each month from
@@ -312,6 +312,7 @@ export async function fetchStaffLedgers(farmId: string, today: string) {
   for (const s of staff) {
     ledgers[s.id] = staffLedger({
       monthlySalary: Number(s.monthly_salary),
+      salaryHistory: s.salary_history,
       start: starts.get(s.id)!,
       today,
       joinDate: s.join_date,
@@ -581,6 +582,14 @@ export async function fetchToday(farmId: string, day: string, dairy: boolean, bi
     eggs: l.reduce((s, r) => s + Number(r.eggs_collected), 0),
   };
 }
+
+/** Dry-offs and calvings: who is milked on a day follows from them (dryCowIds). */
+export type DryEvent = { id: string; cattle_id: string; event_type: string; event_date: string };
+
+export const fetchDryEvents = (farmId: string) =>
+  rows<DryEvent>(supabase.from("breeding_events").select("id, cattle_id, event_type, event_date").eq("farm_id", farmId).in("event_type", ["dry_off", "calving"]).order("event_date", { ascending: false }));
+
+export const useDryEvents = (farmId: string | undefined) => useCached(farmId ? `dryoff.${farmId}` : null, () => fetchDryEvents(farmId!));
 
 /** One milking: litres per cow and when each was last changed (to spot changes made elsewhere meanwhile). */
 export type MilkDay = { values: Record<string, string>; seen: Record<string, string> };

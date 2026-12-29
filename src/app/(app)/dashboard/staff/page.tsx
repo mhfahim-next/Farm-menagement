@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { ClickRow } from "@/components/click-row";
 import { Badge, ButtonLink, Card, EmptyState, PageHeader, StatCard, Table, Td } from "@/components/ui";
 import { MANAGERS, requireRole } from "@/lib/auth";
+import { addDays } from "@/lib/breeding";
 import { today } from "@/lib/format";
 import { getI18n } from "@/lib/i18n/server";
 import { isMonth, type AttendanceStatus } from "@/lib/staff";
@@ -22,7 +23,7 @@ export default async function StaffPage() {
   const [staffRes, paidRes, todayRes] = await Promise.all([
     supabase.from("staff").select("*").eq("farm_id", farm.id).order("active", { ascending: false }).order("name"),
     // Money handed out this calendar month, whatever month it was for.
-    supabase.from("staff_payments").select("amount").eq("farm_id", farm.id).gte("paid_on", `${month}-01`).lte("paid_on", `${month}-31`),
+    supabase.from("staff_payments").select("amount").eq("farm_id", farm.id).gte("paid_on", `${month}-01`).lt("paid_on", `${addDays(`${month}-01`, 32).slice(0, 7)}-01`),
     supabase.from("staff_attendance").select("staff_id, status").eq("farm_id", farm.id).eq("att_date", today()),
   ]);
   const staff = staffRes.data ?? [];

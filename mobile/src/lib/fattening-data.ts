@@ -22,14 +22,14 @@ export async function fetchFattening(farmId: string, today: string) {
   const animals = (animalsRes.data ?? []) as { id: string; tag_number: string; name: string | null; species: string | null; purchase_price: number | null; purchase_date: string | null; fattening_start: string | null; created_at: string }[];
   const settings = (own.data ?? { target_date: null, daily_cost_cattle: null, daily_cost_goat: null, price_kg_cattle: null, price_kg_goat: null }) as Settings;
   const qurbani = (sys.data as { qurbani_date: string | null } | null)?.qurbani_date ?? null;
-  const ids = animals.map((a) => a.id);
-  const [weights, health, breeding] = ids.length
+  const [weights, health, breeding] = animals.length
     ? await Promise.all([
-        supabase.from("cattle_weights").select("cattle_id, weigh_date, weight_kg").in("cattle_id", ids),
-        supabase.from("health_records").select("cattle_id, cost").in("cattle_id", ids),
-        supabase.from("breeding_events").select("cattle_id, cost").in("cattle_id", ids),
+        supabase.from("cattle_weights").select("cattle_id, weigh_date, weight_kg").eq("farm_id", farmId),
+        supabase.from("health_records").select("cattle_id, cost").eq("farm_id", farmId).gt("cost", 0),
+        supabase.from("breeding_events").select("cattle_id, cost").eq("farm_id", farmId).gt("cost", 0),
       ])
     : [{ data: [] }, { data: [] }, { data: [] }];
+  for (const r of [weights, health, breeding]) if ("error" in r && r.error) throw new Error(r.error.message);
   const target = settings.target_date ?? qurbani;
   const cost = (rows: { cattle_id: string; cost: number | null }[] | null, id: string) => (rows ?? []).filter((r) => r.cattle_id === id).reduce((s, r) => s + Number(r.cost ?? 0), 0);
   const rows: FattenRow[] = animals.map((a) => {

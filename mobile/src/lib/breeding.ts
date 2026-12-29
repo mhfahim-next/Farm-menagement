@@ -12,6 +12,9 @@ export const DRY_OFF_BEFORE_CALVING_DAYS = 60;
 /** Cow still not bred this long after calving → flag for service. */
 export const VOLUNTARY_WAIT_DAYS = 60;
 
+/** An uncertain pregnancy check is repeated after this many days. */
+export const RECHECK_AFTER_DAYS = 14;
+
 /** All the admin-editable numbers behind the breeding calendar. */
 export type BreedingRules = {
   pregnancyCheckDays: number;
@@ -102,6 +105,7 @@ export function daysBetween(from: string, to: string) {
 }
 
 const isPositive = (r: string | null) => r?.trim().toLowerCase() === "positive";
+const isUncertain = (r: string | null) => r?.trim().toLowerCase() === "uncertain";
 
 export function reproStatus(
   events: BreedingEventLite[],
@@ -148,11 +152,22 @@ export function reproStatus(
 
     if (lastCheck && isPositive(lastCheck.result)) {
       state = "pregnant";
-      expectedCalving = lastInsem.expected_calving_date ?? addDays(lastInsem.event_date, rules.gestationDays);
+      expectedCalving = lastCheck.expected_calving_date ?? lastInsem.expected_calving_date ?? addDays(lastInsem.event_date, rules.gestationDays);
     } else if (!lastCheck && !heatAfter) {
       state = "inseminated";
       pregnancyCheckDue = addDays(lastInsem.event_date, rules.pregnancyCheckDays);
       returnToHeatBy = addDays(lastInsem.event_date, rules.heatCycleDays);
+    } else if (lastCheck && isUncertain(lastCheck.result) && !heats.some((h) => h.event_date > lastCheck.event_date)) {
+      // Not sure yet: she still counts as inseminated, and is checked again.
+      state = "inseminated";
+      pregnancyCheckDue = addDays(lastCheck.event_date, RECHECK_AFTER_DAYS);
+    }
+  } else {
+    // Found pregnant without a service on record (bought pregnant, or served by a bull nobody saw).
+    const lastCheck = cycle.filter((e) => e.event_type === "pregnancy_check" && (!calving || e.event_date > calving.event_date)).at(-1);
+    if (lastCheck && isPositive(lastCheck.result) && !heats.some((h) => h.event_date > lastCheck.event_date)) {
+      state = "pregnant";
+      expectedCalving = lastCheck.expected_calving_date;
     }
   }
 
@@ -175,7 +190,7 @@ export function reproStatus(
 
   // Goats and sheep are not dried off (dryOffDays = 0). Once she has been
   // dried off in this pregnancy there is nothing left to remind about.
-  const driedOff = !!lastInsem && cycle.some((e) => e.event_type === "dry_off" && e.event_date >= lastInsem.event_date);
+  const driedOff = cycle.some((e) => e.event_type === "dry_off" && (!lastInsem || e.event_date >= lastInsem.event_date));
   const dryOffDue = expectedCalving && rules.dryOffDays > 0 && !driedOff ? addDays(expectedCalving, -rules.dryOffDays) : null;
 
   return {
@@ -193,6 +208,20 @@ export function reproStatus(
     daysOpen:
       state === "open" && lastCalvingDate !== null ? daysSinceCalving : null,
   };
+}
+
+/**
+ * Cows not milked on `day`: dried off before it, with no calving since. On the
+ * day she is dried off she can still have been milked, so she is dry from the next.
+ */
+export function dryCowIds(events: { cattle_id: string; event_type: string; event_date: string }[], day: string): Set<string> {
+  const dried = new Map<string, string>();
+  const calved = new Map<string, string>();
+  for (const e of events) {
+    const last = e.event_type === "dry_off" && e.event_date < day ? dried : e.event_type === "calving" && e.event_date <= day ? calved : null;
+    if (last && e.event_date > (last.get(e.cattle_id) ?? "")) last.set(e.cattle_id, e.event_date);
+  }
+  return new Set([...dried].filter(([id, date]) => date > (calved.get(id) ?? "")).map(([id]) => id));
 }
 
 // ---------------------------------------------------------------------

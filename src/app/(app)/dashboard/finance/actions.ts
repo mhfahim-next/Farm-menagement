@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { requireRole, STAFF } from "@/lib/auth";
-import { dbError, num, str } from "@/lib/form";
+import { accountOf, dbError, num, str } from "@/lib/form";
 import { getI18n } from "@/lib/i18n/server";
 import type { ActionState } from "@/lib/types";
 
@@ -28,6 +28,7 @@ export async function addTransaction(_: ActionState, formData: FormData): Promis
     quantity,
     unit_price: unitPrice,
     description: str(formData, "description"),
+    ...accountOf(formData),
   });
   if (error) return { error: dbError(t, error) };
 

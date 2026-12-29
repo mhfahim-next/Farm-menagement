@@ -1,5 +1,6 @@
 import { createClient } from "@supabase/supabase-js";
 import { NextResponse } from "next/server";
+import { allRowsFetch } from "@/lib/all-rows";
 import { createI18n, isLocale } from "@/lib/i18n/core";
 import { messagesFor } from "@/lib/i18n/server";
 import { getCachedOptionRows } from "@/lib/public-data";
@@ -36,7 +37,7 @@ export async function GET(request: Request) {
   if (!/^[0-9a-f-]{36}$/i.test(farmId)) return json({ error: "Unknown farm." }, 400);
 
   const db = createClient(SUPABASE_URL, SUPABASE_KEY, {
-    global: { headers: { Authorization: `Bearer ${token}` } },
+    global: { fetch: allRowsFetch(), headers: { Authorization: `Bearer ${token}` } },
     auth: { persistSession: false, autoRefreshToken: false },
   });
   const { data: auth, error: authError } = await db.auth.getUser(token);

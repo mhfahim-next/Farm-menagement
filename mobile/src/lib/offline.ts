@@ -14,6 +14,7 @@ import {
   fetchBuyers,
   fetchCanExport,
   fetchDaily,
+  fetchDryEvents,
   fetchFlockDetail,
   fetchFlocks,
   fetchLedger,
@@ -205,6 +206,7 @@ async function run({ farm, role }: Membership, locale: Locale) {
 
   // Today's and yesterday's milking sheets ("same as yesterday" works offline too).
   if (dairy) {
+    await keep(`dryoff.${f}`, () => fetchDryEvents(f));
     await part(async () => {
       const list = await rowsOf<{
         cattle_id: string;

@@ -8,7 +8,7 @@ import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { serviceClient } from "@/lib/supabase/service";
 
-type Bucket = "animal-photos" | "avatars" | "receipts";
+type Bucket = "animal-photos" | "avatars" | "receipts" | "community-images";
 
 /** Every file in one folder of a bucket (paged), as full paths. */
 async function filesIn(db: SupabaseClient, bucket: Bucket, folder: string) {
@@ -52,7 +52,11 @@ export async function runDueDeletions(by: "schedule" | "admin", only?: string): 
     }
     if (outcome !== "deleted") continue;
     run.deleted++;
-    if (r.user_id) await removeFolder(db, "avatars", r.user_id).catch(() => {});
+    if (r.user_id) {
+      await removeFolder(db, "avatars", r.user_id).catch(() => {});
+      // Their questions and answers went with the account; so do the photos in them.
+      await removeFolder(db, "community-images", r.user_id).catch(() => {});
+    }
     for (const f of farms) {
       await removeFolder(db, "animal-photos", f).catch(() => {});
       await removeFolder(db, "receipts", f).catch(() => {});

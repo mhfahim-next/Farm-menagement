@@ -15,6 +15,8 @@ export const farmops = {
   "staff.position": "Position",
   "staff.worksOn": "Works on",
   "staff.salary": "Monthly salary ({cur})",
+  "staff.raiseHint": "A new salary counts from this month. Earlier months keep the old one.",
+  "staff.salaryAllMonths": "The old salary was a mistake: use the new one for all months",
   "staff.joinDate": "Joining date",
   "staff.module.dairy": "Cow farm",
   "staff.module.layer": "Layer farm",

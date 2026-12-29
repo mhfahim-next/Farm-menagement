@@ -56,10 +56,11 @@ export function NavProgress() {
       if (url.pathname === window.location.pathname && url.search === window.location.search) return;
       start();
     };
-    // Search and filter forms that load a new page. Downloads stay on this page: mark them data-download.
+    // Search and filter forms that load a new page. Downloads stay on this page: mark them data-download
+    // (and data-page on a button that does open a page).
     const onSubmit = (e: SubmitEvent) => {
       const form = e.target as HTMLFormElement;
-      if (e.defaultPrevented || form.method !== "get" || form.hasAttribute("data-download")) return;
+      if (e.defaultPrevented || form.method !== "get" || (form.hasAttribute("data-download") && !e.submitter?.hasAttribute("data-page"))) return;
       start();
     };
     // Back to a page the browser kept as it was, bar included.

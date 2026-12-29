@@ -3,6 +3,7 @@
 import Link from "@/components/local-link";
 import { useMemo, useState, useTransition } from "react";
 import { runImport, type ImportResult } from "@/app/(app)/dashboard/import/actions";
+import { useFarmChanged } from "@/components/farm-tab";
 import { useI18n } from "@/components/i18n-provider";
 import { useToast } from "@/components/toast";
 import { Button, Card, Select, Spinner } from "@/components/ui";
@@ -27,6 +28,7 @@ function letter(i: number) {
 export function ImportWizard({ kinds }: { kinds: ImportKind[] }) {
   const { t, f } = useI18n();
   const { toast } = useToast();
+  const farmChanged = useFarmChanged();
   const [kind, setKind] = useState<ImportKind>(kinds[0]);
   const [file, setFile] = useState<{ name: string; header: string[]; rows: { row: number; cells: string[] }[] } | null>(null);
   const [fileError, setFileError] = useState<string | null>(null);
@@ -103,6 +105,8 @@ export function ImportWizard({ kinds }: { kinds: ImportKind[] }) {
 
   const save = () =>
     start(async () => {
+      const other = farmChanged();
+      if (other) return toast("error", other);
       const res = await runImport(kind, goodRows, true);
       if (res.error) {
         toast("error", res.error);

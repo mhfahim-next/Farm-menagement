@@ -45,7 +45,7 @@ export default async function AnimalReportPage({ params }: PageProps<"/dashboard
     supabase.from("health_records").select("*").eq("cattle_id", id).order("record_date", { ascending: false }),
     supabase.from("breeding_events").select("*").eq("cattle_id", id).order("event_date", { ascending: false }),
     supabase.from("cattle_weights").select("*").eq("cattle_id", id).order("weigh_date", { ascending: false }).order("created_at", { ascending: false }),
-    supabase.from("milk_records").select("record_date, quantity_liters").eq("cattle_id", id).order("record_date", { ascending: false }).limit(5000),
+    supabase.from("milk_records").select("record_date, quantity_liters").eq("cattle_id", id).order("record_date", { ascending: false }).limit(20000),
     supabase.from("cattle").select("id, tag_number, name, category, date_of_birth").eq("farm_id", farm.id).eq("mother_id", id).is("deleted_at", null).order("date_of_birth", { ascending: false }),
     canSeeMoney
       ? supabase.from("sales").select("sale_date, amount, paid_amount, buyers(name)").eq("farm_id", farm.id).eq("cattle_id", id).order("sale_date", { ascending: false })

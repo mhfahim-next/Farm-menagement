@@ -185,6 +185,7 @@ export const dairy = {
   "breeding.recordMissing": "That record no longer exists.",
   "breeding.expectedCalving": "Expected calving date",
   "breeding.expectedCalvingHint": "Leave empty to calculate it from the insemination date.",
+  "breeding.checkCalvingHint": "Optional. Fill it in when the vet tells you the date.",
   "breeding.time": "Time (optional)",
   "breeding.timeNow": "Now",
 

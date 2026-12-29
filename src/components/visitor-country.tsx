@@ -12,7 +12,22 @@ function read(): string | null {
   if (cc && /^[A-Za-z]{2}$/.test(cc)) return cc.toUpperCase();
   const c = document.cookie.split("; ").find((x) => x.startsWith(`${COUNTRY_COOKIE}=`));
   const v = c?.slice(COUNTRY_COOKIE.length + 1);
-  return v && /^[A-Z]{2}$/.test(v) ? v : null;
+  return v && /^[A-Z]{2}$/.test(v) ? v : fromTimeZone();
+}
+
+/**
+ * Hosting without a geo header (cPanel): the device's time zone tells
+ * Bangladesh from the rest of the world, which is all the prices need.
+ * "ZZ" is somewhere else, not known where.
+ */
+function fromTimeZone(): string | null {
+  try {
+    const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+    if (!zone || zone === "UTC") return null;
+    return zone === "Asia/Dhaka" || zone === "Asia/Dacca" ? "BD" : "ZZ";
+  } catch {
+    return null;
+  }
 }
 
 const noop = () => () => {};

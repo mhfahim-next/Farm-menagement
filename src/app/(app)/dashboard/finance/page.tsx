@@ -1,8 +1,11 @@
 import type { Metadata } from "next";
 import Link from "@/components/local-link";
 import { ClickRow } from "@/components/click-row";
-import { Badge, ButtonLink, Card, EmptyState, Input, PageHeader, StatCard, Table, Td } from "@/components/ui";
+import { CashSection } from "@/components/cash-section";
+import { PeriodBar } from "@/components/period-bar";
+import { Badge, ButtonLink, Card, EmptyState, PageHeader, StatCard, Table, Td } from "@/components/ui";
 import { requireRole, READERS } from "@/lib/auth";
+import { moneyByDay, periodOf } from "@/lib/daily";
 import { ledgerHref, ledgerTotals, type LedgerRow, type LedgerView } from "@/lib/finance";
 import { today } from "@/lib/format";
 import { farmModules } from "@/lib/modules";
@@ -14,13 +17,11 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 export default async function FinancePage({ searchParams }: PageProps<"/dashboard/finance">) {
-  const { supabase, farm } = await requireRole(READERS);
+  const ctx = await requireRole(READERS);
+  const { supabase, farm, role } = ctx;
   const { t, f, o } = await getI18n();
   const sp = await searchParams;
-  const month = typeof sp.month === "string" && /^\d{4}-\d{2}$/.test(sp.month) ? sp.month : today().slice(0, 7);
-  const [y, m] = month.split("-").map(Number);
-  const from = `${month}-01`;
-  const to = new Date(Date.UTC(y, m, 1)).toISOString().slice(0, 10);
+  const period = periodOf(sp, today());
 
   // The section switch only exists on farms that run more than one part.
   const sections = farmModules(farm).filter((m) => m !== "general");
@@ -31,8 +32,8 @@ export default async function FinancePage({ searchParams }: PageProps<"/dashboar
     .from("finance_ledger")
     .select("*")
     .eq("farm_id", farm.id)
-    .gte("txn_date", from)
-    .lt("txn_date", to)
+    .gte("txn_date", period.from)
+    .lte("txn_date", period.to)
     .order("txn_date", { ascending: false });
   if (view !== "all") query = query.eq("module", view);
   const { data, error } = await query;
@@ -41,7 +42,24 @@ export default async function FinancePage({ searchParams }: PageProps<"/dashboar
 
   const { income, expense, byCategory } = ledgerTotals(rows);
   const money = (n: number) => f.money(n, farm.currency);
-  const qs = (v: LedgerView) => `?month=${month}${v === "all" ? "" : `&view=${v}`}`;
+  const days = period.mode === "month" ? moneyByDay(rows) : [];
+  const viewQs = view === "all" ? "" : `&view=${view}`;
+  const num = "text-right tabular-nums";
+  const right = (label: string) => <span className="block text-right">{label}</span>;
+  // Goods returned to a supplier are a negative expense: money coming back.
+  const amount = (n: number) => (n === 0 ? "—" : n < 0 ? `−${money(-n)}` : money(n));
+  const totalRow = (cells: number) => (
+    <tr className="font-semibold" data-testid="finance-total-row">
+      <Td>{t("period.total")}</Td>
+      {Array.from({ length: cells }, (_, i) => (
+        <Td key={i}>{null}</Td>
+      ))}
+      <Td className={`${num} text-emerald-700`}>{amount(income)}</Td>
+      <Td className={`${num} text-red-600`}>{amount(expense)}</Td>
+      {period.mode === "month" && <Td className={`${num} ${income >= expense ? "text-emerald-700" : "text-red-600"}`}>{amount(income - expense)}</Td>}
+    </tr>
+  );
+  const qs = (v: LedgerView) => `?${period.mode}=${period.value}${v === "all" ? "" : `&view=${v}`}`;
   const tabs: { v: LedgerView; label: string }[] = [
     { v: "all", label: t("finance.viewAll") },
     ...sections.map((m) => ({ v: m, label: m === "dairy" ? t("finance.viewCow") : m === "layer" ? t("finance.viewLayer") : o("txn_module", m) })),
@@ -49,14 +67,16 @@ export default async function FinancePage({ searchParams }: PageProps<"/dashboar
 
   return (
     <>
-      <PageHeader
-        title={t("finance.title")}
-        description={t("finance.desc")}
-        action={<ButtonLink href="/dashboard/finance/new">+ {t("finance.addTitle")}</ButtonLink>}
-      />
+      <div className="print:hidden">
+        <PageHeader
+          title={t("finance.title")}
+          description={t("finance.desc")}
+          action={<ButtonLink href="/dashboard/finance/new">+ {t("finance.addTitle")}</ButtonLink>}
+        />
+      </div>
 
-      <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
-        {both ? (
+      {both && (
+        <div className="mb-4 print:hidden">
           <div role="tablist" aria-label={t("finance.viewLabel")} className="inline-flex flex-wrap rounded-lg border border-stone-300 p-0.5 text-sm">
             {tabs.map((x) => (
               <Link
@@ -70,17 +90,11 @@ export default async function FinancePage({ searchParams }: PageProps<"/dashboar
               </Link>
             ))}
           </div>
-        ) : (
-          <span />
-        )}
-        <form className="flex items-end gap-2">
-          {view !== "all" && <input type="hidden" name="view" value={view} />}
-          <Input name="month" type="month" defaultValue={month} className="w-auto" />
-          <button className="rounded-lg border border-stone-300 px-3 py-2 text-sm hover:bg-stone-50">{t("common.show")}</button>
-        </form>
-      </div>
+        </div>
+      )}
+      <PeriodBar path="/dashboard/finance" period={period} extra={view === "all" ? undefined : { view }} kind="finance" role={role} farmName={farm.name} title={both ? `${t("finance.title")} (${tabs.find((x) => x.v === view)?.label})` : t("finance.title")} />
 
-      <div className="grid gap-4 sm:grid-cols-3">
+      <div className="grid gap-4 sm:grid-cols-3 print:grid-cols-3">
         <StatCard label={t("finance.income")} value={money(income)} tone="good" />
         <StatCard label={t("finance.expenses")} value={money(expense)} tone="bad" />
         <StatCard label={t("finance.profit")} value={money(income - expense)} tone={income >= expense ? "good" : "bad"} />
@@ -88,64 +102,78 @@ export default async function FinancePage({ searchParams }: PageProps<"/dashboar
 
       {view !== "all" && <p className="mt-3 text-xs text-stone-500">{t("finance.viewNote")}</p>}
 
-      <div className="mt-6 grid gap-6 lg:grid-cols-[1fr_320px]">
-        <Card title={t("finance.txnTitle")} description={t("finance.txnDesc")}>
-          {rows.length === 0 ? (
-            <EmptyState title={t("finance.txnEmpty")} />
-          ) : (
-            <Table
-              head={[
-                t("finance.colDate"),
-                t("finance.colCategory"),
-                t("finance.colModule"),
-                t("finance.colDescription"),
-                t("finance.colAmount"),
-              ]}
-            >
-              {rows.map((x) => {
-                const href = ledgerHref(x);
-                const cells = (
-                  <>
-                    <Td>{f.date(x.txn_date)}</Td>
-                    <Td>{o("finance_category", x.category)}</Td>
-                    <Td>
-                      <Badge>{o("txn_module", x.module)}</Badge>
-                    </Td>
-                    <Td>
-                      {x.description ?? "—"}
-                      {x.quantity != null && x.unit_price != null && (
-                        <span className="block text-xs text-stone-500">
-                          {f.number(Number(x.quantity), 3)} × {money(Number(x.unit_price))}
-                        </span>
-                      )}
-                      {x.source !== "manual" && (
-                        <span className="mt-0.5 block">
-                          <Badge tone="blue">{t(x.source === "inventory" && Number(x.amount) < 0 ? "finance.source.inventoryReturn" : `finance.source.${x.source}`)}</Badge>
-                        </span>
-                      )}
-                    </Td>
-                    <Td className={`text-right font-medium tabular-nums ${(x.txn_type === "income") === Number(x.amount) >= 0 ? "text-emerald-700" : "text-red-600"}`}>
-                      {/* Goods returned to a supplier are a negative expense: money coming back. */}
-                      {(x.txn_type === "income") === Number(x.amount) >= 0 ? "+" : "−"}
-                      {money(Math.abs(Number(x.amount)))}
-                    </Td>
-                  </>
-                );
-                return href ? (
-                  <ClickRow key={`${x.source}-${x.source_id}`} href={href}>
-                    {cells}
-                  </ClickRow>
-                ) : (
-                  <tr key={`${x.source}-${x.source_id}`}>{cells}</tr>
-                );
-              })}
-            </Table>
-          )}
-        </Card>
+      {/* The money in hand is one sum for the whole farm. */}
+      {view === "all" && <CashSection ctx={ctx} period={period} />}
 
-        <Card title={t("finance.breakdownTitle")} description={t("finance.breakdownDesc")}>
+      <div className="mt-6 grid gap-6 xl:grid-cols-[1fr_320px]">
+        {period.mode === "month" ? (
+          <Card title={t("sales.daysTitle")} description={t("period.openDay")}>
+            {days.length === 0 ? (
+              <EmptyState title={t("finance.txnEmpty")} />
+            ) : (
+              <Table head={[t("finance.colDate"), right(t("finance.income")), right(t("finance.expenses")), right(t("finance.profit"))]}>
+                {days.map((d) => (
+                  <ClickRow key={d.day} href={`/dashboard/finance?day=${d.day}${viewQs}`}>
+                    <Td>
+                      <Link href={`/dashboard/finance?day=${d.day}${viewQs}`} className="font-medium text-emerald-700 hover:underline">{f.date(d.day)}</Link>
+                    </Td>
+                    <Td className={`${num} text-emerald-700`}>{amount(d.income)}</Td>
+                    <Td className={`${num} text-red-600`}>{amount(d.expense)}</Td>
+                    <Td className={`${num} font-medium ${d.income >= d.expense ? "text-emerald-700" : "text-red-600"}`}>{amount(d.income - d.expense)}</Td>
+                  </ClickRow>
+                ))}
+                {totalRow(0)}
+              </Table>
+            )}
+          </Card>
+        ) : (
+          <Card title={t("finance.txnTitle")} description={t("finance.txnDesc")}>
+            {rows.length === 0 ? (
+              <EmptyState title={t("finance.noDay")} />
+            ) : (
+              <Table head={[t("finance.colCategory"), t("finance.colModule"), t("finance.colDescription"), right(t("finance.income")), right(t("finance.expenses"))]}>
+                {rows.map((x) => {
+                  const href = ledgerHref(x);
+                  const cells = (
+                    <>
+                      <Td>{o("finance_category", x.category)}</Td>
+                      <Td>
+                        <Badge>{o("txn_module", x.module)}</Badge>
+                      </Td>
+                      <Td>
+                        {x.description ?? "—"}
+                        {x.quantity != null && x.unit_price != null && (
+                          <span className="block text-xs text-stone-500">
+                            {f.number(Number(x.quantity), 3)} × {money(Number(x.unit_price))}
+                          </span>
+                        )}
+                        {x.source !== "manual" && (
+                          <span className="mt-0.5 block">
+                            <Badge tone="blue">{t(x.source === "inventory" && Number(x.amount) < 0 ? "finance.source.inventoryReturn" : `finance.source.${x.source}`)}</Badge>
+                          </span>
+                        )}
+                      </Td>
+                      <Td className={`${num} font-medium text-emerald-700`}>{x.txn_type === "income" ? amount(Number(x.amount)) : "—"}</Td>
+                      <Td className={`${num} font-medium text-red-600`}>{x.txn_type === "expense" ? amount(Number(x.amount)) : "—"}</Td>
+                    </>
+                  );
+                  return href ? (
+                    <ClickRow key={`${x.source}-${x.source_id}`} href={href}>
+                      {cells}
+                    </ClickRow>
+                  ) : (
+                    <tr key={`${x.source}-${x.source_id}`}>{cells}</tr>
+                  );
+                })}
+                {totalRow(2)}
+              </Table>
+            )}
+          </Card>
+        )}
+
+        <Card title={t("finance.breakdownTitle")} description={t(period.mode === "day" ? "finance.breakdownDay" : "finance.breakdownDesc")}>
           {byCategory.length === 0 ? (
-            <EmptyState title={t("finance.txnEmpty")} />
+            <EmptyState title={t(period.mode === "day" ? "finance.noDay" : "finance.txnEmpty")} />
           ) : (
             <ul className="divide-y divide-stone-100 text-sm">
               {byCategory.map((c) => (

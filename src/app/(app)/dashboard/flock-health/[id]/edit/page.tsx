@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 import { ConfirmForm } from "@/components/confirm-form";
 import { FlockHealthForm } from "@/components/flock-health-form";
 import { ButtonLink, Card, PageHeader } from "@/components/ui";
-import { requireRole, STAFF } from "@/lib/auth";
+import { MANAGERS, requireRole, STAFF } from "@/lib/auth";
 import { today } from "@/lib/format";
 import { getI18n } from "@/lib/i18n/server";
 import type { FlockHealthRecord } from "@/lib/types";
@@ -16,7 +16,7 @@ export async function generateMetadata(): Promise<Metadata> {
 
 export default async function EditFlockHealthPage({ params }: PageProps<"/dashboard/flock-health/[id]/edit">) {
   const { id } = await params;
-  const { supabase, farm } = await requireRole(STAFF);
+  const { supabase, farm, role } = await requireRole(STAFF);
   const { t } = await getI18n();
 
   const { data } = await supabase.from("flock_health_records").select("*").eq("id", id).eq("farm_id", farm.id).maybeSingle();
@@ -34,6 +34,7 @@ export default async function EditFlockHealthPage({ params }: PageProps<"/dashbo
       <Card className="max-w-2xl">
         <FlockHealthForm action={updateFlockHealth} today={today()} currency={farm.currency} record={record} successHref="/dashboard/flock-health" />
       </Card>
+      {MANAGERS.includes(role) && (
       <div className="mt-4">
         <ConfirmForm
           action={deleteFlockHealth}
@@ -44,6 +45,7 @@ export default async function EditFlockHealthPage({ params }: PageProps<"/dashbo
           confirm={t("flockHealth.confirmDelete")}
         />
       </div>
+      )}
     </>
   );
 }

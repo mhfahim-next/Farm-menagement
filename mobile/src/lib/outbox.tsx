@@ -5,14 +5,14 @@
 // so an entry sent twice (the reply lost on a weak network) is saved once.
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { AppState } from "react-native";
-import { isNetworkError } from "./entries";
+import { isNetworkError, isTemporary, type Failure } from "./entries";
 import { farmToday } from "./dates";
 import { feel } from "./haptics";
 import { isOnline, onReconnect } from "./net";
 import { cancelEvening } from "./notify";
 import { dropKeptPhoto, dropReceipt, removePhoto, uploadPhoto, uploadReceipt } from "./photos";
 import { ADULT_AFTER_BIRTH } from "./records";
-import { add, changedFields, decide, flush as flushAll, mine, remove, readAll, rowsOf, type Conflict, type DeleteTable, type NewEntry, type OutboxEntry, type ReceiptUpload, type Row, type Sender } from "./outbox-core";
+import { add, changedFields, decide, flush as flushAll, mine, remove, readAll, retry as retryEntry, rowsOf, type Conflict, type DeleteTable, type NewEntry, type OutboxEntry, type ReceiptUpload, type Row, type Sender } from "./outbox-core";
 import { addNotes, notifySynced, setOutboxUser, store, useMyEntries } from "./outbox-store";
 import { useSession } from "./session";
 import { supabase } from "./supabase";
@@ -20,16 +20,17 @@ import { supabase } from "./supabase";
 /** An entry as a screen hands it over (the signed-in person is added here). */
 export type EntryInput = NewEntry extends infer T ? (T extends unknown ? Omit<T, "userId"> : never) : never;
 
-type Err = { message: string; name?: string };
-type Written = { error: Err | null; conflicts?: Conflict[] };
+type Err = Failure & { message: string };
+/** `status` is the HTTP status of the reply that carried the error. */
+type Written = { error: Err | null; status?: number; conflicts?: Conflict[] };
 
 const send: Sender = async (e) => {
-  const { error, conflicts } = await write(e);
-  if (error) return { error: error.message, network: isNetworkError(error) };
+  const { error, conflicts, status } = await write(e);
+  if (error) return { error: error.message, network: isNetworkError(error) || isTemporary(error, status) };
   return conflicts?.length ? { conflicts } : null;
 };
 
-type Result = PromiseLike<{ error: Err | null }>;
+type Result = PromiseLike<{ error: Err | null; status?: number }>;
 /** Insert, or nothing when a row with this id is already there (an earlier send that did arrive). */
 const once = (table: string, rows: object | object[]) => supabase.from(table).upsert(rows, { onConflict: "id", ignoreDuplicates: true }) as unknown as Result;
 const ok = { error: null };
@@ -60,13 +61,19 @@ async function update(table: string, id: string, patch: Row, seen: string | null
   return d === "replace" ? { error: null, conflicts: [{ label, kept: "mine" }] } : ok;
 }
 
+/** A thrown error with what it says about the reply. */
+function failure(err: unknown): Err {
+  const { name, status, statusCode } = (err ?? {}) as Failure;
+  return { message: err instanceof Error ? err.message : String(err), name, status, statusCode };
+}
+
 /** Sends the receipt photos of an entry first; the reason when one could not be sent. */
 async function sendReceipts(list: ReceiptUpload[] | undefined): Promise<Err | null> {
   try {
     for (const r of list ?? []) await uploadReceipt(r.uri, r.path);
     return null;
   } catch (err) {
-    return { message: err instanceof Error ? err.message : String(err), name: (err as Error)?.name };
+    return failure(err);
   }
 }
 
@@ -244,7 +251,7 @@ async function write(e: OutboxEntry): Promise<Written> {
         try {
           path = photo.uri ? await uploadPhoto("animal-photos", farm_id, photo.uri, e.id) : null;
         } catch (err) {
-          return { error: { message: err instanceof Error ? err.message : String(err), name: (err as Error)?.name } };
+          return { error: failure(err) };
         }
         const r = await supabase.from("cattle").update({ photo_path: path }).eq("id", id);
         if (r.error) return r;
@@ -300,6 +307,8 @@ type OutboxState = {
   /** Save now, or keep it on the phone when there is no internet. */
   save: (e: EntryInput) => Promise<SaveResult>;
   sync: () => Promise<void>;
+  /** Sends a refused entry once more. */
+  retry: (id: string) => void;
   discard: (id: string) => void;
 };
 
@@ -392,6 +401,10 @@ export function OutboxProvider({ children }: { children: ReactNode }) {
         return { status: "queued" };
       },
       sync,
+      retry: (id) => {
+        retryEntry(store, id);
+        void sync();
+      },
       discard: (id) => {
         const e = readAll(store).find((x) => x.id === id);
         if (e?.kind === "animal") dropKeptPhoto(e.data.photo?.uri);

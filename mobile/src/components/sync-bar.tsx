@@ -5,6 +5,7 @@ import { optionLabel } from "@/lib/options";
 import { useOutbox } from "@/lib/outbox";
 import type { OutboxEntry, SyncNote } from "@/lib/outbox-core";
 import { dismissNotes, useNotes } from "@/lib/outbox-store";
+import { ruleError } from "@/lib/rule-errors";
 import { usePrefs } from "@/lib/prefs";
 
 /**
@@ -13,26 +14,32 @@ import { usePrefs } from "@/lib/prefs";
  * is kept; the person is told which).
  */
 export function SyncBar() {
-  const { t, date, locale } = usePrefs();
+  const { t, n, date, locale } = usePrefs();
   const theme = useTheme();
   const options = useOptions();
-  const { entries, waiting, syncing, sync, discard } = useOutbox();
+  const { entries, waiting, syncing, sync, retry, discard } = useOutbox();
   const notes = useNotes();
   const refused = entries.filter((e) => e.error);
   if (!waiting && !refused.length && !notes.length) return null;
 
   // Milk and flock entries carry what they are as "kind|…" (worded here, in the reader's language).
-  const what = (n: SyncNote) => {
-    const [kind, a, b] = n.label.split("|");
+  const what = (x: SyncNote) => {
+    const [kind, a, b] = x.label.split("|");
     const base =
       kind === "milk" && b !== undefined
-        ? t("sync.milkLabel", { date: date(a, true), session: optionLabel(options, "milk_session", b, locale), n: n.n ?? 0 })
+        ? t("sync.milkLabel", { date: date(a, true), session: optionLabel(options, "milk_session", b, locale), n: x.n ?? 0 })
         : kind === "flock" && b !== undefined
           ? t("sync.flockLabel", { flock: a, date: date(b, true) })
-          : n.n
-            ? `${n.label} · ${t("sync.animalsN", { n: n.n })}`
-            : n.label;
+          : x.n
+            ? `${x.label} · ${t("sync.animalsN", { n: x.n })}`
+            : x.label;
     return base;
+  };
+
+  // The server's reason in the reader's language when it is one we know.
+  const known = (error: string | null | undefined) => {
+    const k = ruleError(error);
+    return k ? t(k.key, { n: k.n === undefined ? "" : n(k.n) }) : (error ?? "");
   };
 
   const label = (e: OutboxEntry) =>
@@ -77,12 +84,17 @@ export function SyncBar() {
                 {label(e)}
               </Text>
               <Text variant="bodySmall" style={{ color: theme.colors.error }}>
-                {t("sync.refused", { error: e.error ?? "" })}
+                {t("sync.refused", { error: known(e.error) })}
               </Text>
             </View>
-            <Button compact onPress={() => discard(e.id)}>
-              {t("sync.discard")}
-            </Button>
+            <View>
+              <Button compact onPress={() => retry(e.id)} disabled={syncing} testID="sync-retry">
+                {t("common.retry")}
+              </Button>
+              <Button compact onPress={() => discard(e.id)}>
+                {t("sync.discard")}
+              </Button>
+            </View>
           </View>
         ))}
       </Card.Content>

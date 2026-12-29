@@ -1,12 +1,14 @@
 import type { Metadata } from "next";
 import Link from "@/components/local-link";
 import { ClickRow } from "@/components/click-row";
+import { PeriodBar } from "@/components/period-bar";
 import { ConfirmForm } from "@/components/confirm-form";
-import { Badge, ButtonLink, Card, EmptyState, Input, PageHeader, StatCard, Table, Td } from "@/components/ui";
+import { ButtonLink, Card, EmptyState, PageHeader, StatCard, Table, Td } from "@/components/ui";
 import { MANAGERS, requireRole, READERS } from "@/lib/auth";
+import { periodOf, salesByDay, salesTotals } from "@/lib/daily";
 import { today } from "@/lib/format";
 import { getI18n } from "@/lib/i18n/server";
-import { eggCount, type Buyer, type Sale } from "@/lib/trade";
+import type { Buyer, Payment, Sale } from "@/lib/trade";
 import { deleteSale } from "./actions";
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -17,56 +19,144 @@ export async function generateMetadata(): Promise<Metadata> {
 export default async function SalesPage({ searchParams }: PageProps<"/dashboard/sales">) {
   const { supabase, farm, role } = await requireRole(READERS);
   const { t, f } = await getI18n();
-  const sp = await searchParams;
-  const month = typeof sp.month === "string" && /^\d{4}-\d{2}$/.test(sp.month) ? sp.month : today().slice(0, 7);
-  const [y, m] = month.split("-").map(Number);
-  const from = `${month}-01`;
-  const to = new Date(Date.UTC(y, m, 1)).toISOString().slice(0, 10);
+  const period = periodOf(await searchParams, today());
+  const { from, to } = period;
 
-  const [{ data: buyerRows }, { data: saleRows }] = await Promise.all([
-    supabase.from("buyer_balances").select("*").eq("farm_id", farm.id).eq("archived", false).order("due", { ascending: false }).order("name"),
-    supabase.from("sales").select("*").eq("farm_id", farm.id).gte("sale_date", from).lt("sale_date", to).order("sale_date", { ascending: false }).order("created_at", { ascending: false }),
+  const [{ data: buyerRows }, { data: saleRows, error }, { data: payRows, error: payError }] = await Promise.all([
+    supabase.from("buyer_balances").select("*").eq("farm_id", farm.id).order("due", { ascending: false }).order("name"),
+    supabase.from("sales").select("*").eq("farm_id", farm.id).gte("sale_date", from).lte("sale_date", to).order("sale_date", { ascending: false }).order("created_at", { ascending: false }),
+    supabase.from("buyer_payments").select("*").eq("farm_id", farm.id).gte("pay_date", from).lte("pay_date", to).order("created_at", { ascending: false }),
   ]);
-  const buyers = (buyerRows ?? []) as Buyer[];
+  if (error || payError) throw new Error((error ?? payError)!.message);
+  const everyone = (buyerRows ?? []) as Buyer[];
+  const buyers = everyone.filter((b) => !b.archived);
   const sales = (saleRows ?? []) as Sale[];
-  const buyerName = new Map(buyers.map((b) => [b.id, b.name]));
+  const payments = (payRows ?? []) as Payment[];
+  const buyerName = new Map(everyone.map((b) => [b.id, b.name]));
   const canDelete = MANAGERS.includes(role);
   const money = (n: number) => f.money(n, farm.currency);
+  const orDash = (n: number) => (n > 0 ? money(n) : "—");
+  const litres = (n: number) => t("common.litersShort", { n: f.number(n, 1) });
+  const right = (label: string) => <span className="block text-right">{label}</span>;
+  const buyerLink = (id: string) => (
+    <Link href={`/dashboard/sales/buyers/${id}`} className="font-medium text-emerald-700 hover:underline">{buyerName.get(id) ?? "—"}</Link>
+  );
 
-  const total = sales.reduce((s, x) => s + Number(x.amount), 0);
-  const milkLitres = sales.filter((x) => x.product === "milk" && x.unit === "litre").reduce((s, x) => s + Number(x.quantity), 0);
-  const eggs = sales.filter((x) => x.product === "eggs").reduce((s, x) => s + (eggCount(Number(x.quantity), x.unit) ?? 0), 0);
+  const total = salesTotals(sales, payments);
+  const days = period.mode === "month" ? salesByDay(sales, payments) : [];
   const dues = buyers.reduce((s, b) => s + Math.max(0, Number(b.due)), 0);
   const owing = buyers.filter((b) => Number(b.due) > 0);
+  const num = "text-right tabular-nums";
 
   return (
     <>
-      <PageHeader
-        title={t("sales.title")}
-        description={t("sales.desc")}
-        action={
-          <span className="flex flex-wrap gap-2">
-            <ButtonLink href="/dashboard/sales/new">+ {t("sales.newSale")}</ButtonLink>
-            <ButtonLink href="/dashboard/sales/payment" variant="secondary">{t("sales.receivePayment")}</ButtonLink>
-            <ButtonLink href="/dashboard/sales/buyers/new" variant="secondary">{t("sales.newBuyer")}</ButtonLink>
-          </span>
-        }
-      />
-
-      <form className="mb-4 flex items-end justify-end gap-2">
-        <Input name="month" type="month" defaultValue={month} className="w-auto" aria-label={t("sales.month")} />
-        <button className="rounded-lg border border-stone-300 px-3 py-2 text-sm hover:bg-stone-50">{t("common.show")}</button>
-      </form>
-
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <StatCard label={t("sales.salesMonth")} value={money(total)} tone="good" />
-        {farm.has_dairy && <StatCard label={t("sales.milkSold")} value={t("common.litersShort", { n: f.number(milkLitres, 1) })} />}
-        {farm.has_layer && <StatCard label={t("sales.eggsSold")} value={f.number(eggs)} />}
-        <StatCard label={t("sales.duesTotal")} value={money(dues)} tone={dues > 0 ? "bad" : "default"} />
+      <div className="print:hidden">
+        <PageHeader
+          title={t("sales.title")}
+          description={t("sales.desc")}
+          action={
+            <span className="flex flex-wrap gap-2">
+              <ButtonLink href="/dashboard/sales/new">+ {t("sales.newSale")}</ButtonLink>
+              <ButtonLink href="/dashboard/sales/payment" variant="secondary">{t("sales.receivePayment")}</ButtonLink>
+              <ButtonLink href="/dashboard/sales/buyers/new" variant="secondary">{t("sales.newBuyer")}</ButtonLink>
+            </span>
+          }
+        />
       </div>
 
-      <div className="mt-6 grid gap-6 lg:grid-cols-[1fr_1fr]">
-        <Card title={t("sales.buyers")} description={owing.length ? t("sales.buyersOwe", { n: f.number(owing.length) }) : t("sales.buyersDesc")}>
+      <PeriodBar path="/dashboard/sales" period={period} kind="sales" role={role} farmName={farm.name} title={t("sales.title")} />
+
+      <div className={`grid grid-cols-2 gap-4 ${farm.has_dairy && farm.has_layer ? "lg:grid-cols-5" : "lg:grid-cols-4"} print:grid-cols-4`} data-testid="sales-totals">
+        <StatCard label={t("sales.soldDay")} value={money(total.sold)} />
+        {farm.has_dairy && <StatCard label={t("sales.milkSold")} value={litres(total.litres)} />}
+        {farm.has_layer && <StatCard label={t("sales.eggsSold")} value={f.number(total.eggs)} />}
+        <StatCard label={t("sales.received")} value={money(total.received)} tone="good" />
+        <StatCard label={t("sales.newDue")} value={money(total.owed)} tone={total.owed > 0 ? "warn" : "default"} />
+      </div>
+
+      <div className="mt-6 grid gap-6">
+        {period.mode === "day" ? (
+          <Card title={t("sales.dayTitle")}>
+            {sales.length + payments.length === 0 ? (
+              <EmptyState title={t("sales.noDay")} />
+            ) : (
+              <Table head={[t("sales.buyer"), t("sales.entry"), right(t("sales.colAmount")), right(t("sales.colPaid")), right(t("sales.due")), ""]}>
+                {sales.map((s) => (
+                  <tr key={s.id}>
+                    <Td>{s.buyer_id ? buyerLink(s.buyer_id) : t("sales.cash")}</Td>
+                    <Td>
+                      {t(`sales.productName.${s.product}`)} {f.number(Number(s.quantity), 3)} {t(`sales.unitName.${s.unit}`)}
+                      {s.unit_price != null && ` × ${money(Number(s.unit_price))}`}
+                      {s.notes && <span className="block text-xs text-stone-500">{s.notes}</span>}
+                    </Td>
+                    <Td className={num}>{money(Number(s.amount))}</Td>
+                    <Td className={num}>{orDash(Number(s.paid_amount))}</Td>
+                    <Td className={`${num} text-amber-800`}>{orDash(Number(s.amount) - Number(s.paid_amount))}</Td>
+                    <Td className="whitespace-nowrap text-right print:hidden">
+                      <Link href={`/dashboard/sales/memo/${s.id}`} className="mr-2 text-sm text-emerald-700 hover:underline">
+                        {t("bill.memoLink")}
+                      </Link>
+                      {canDelete && (
+                        <ConfirmForm action={deleteSale} fields={{ id: s.id }} confirm={t("sales.confirmDeleteSale")} label={t("common.delete")} variant="ghost" />
+                      )}
+                    </Td>
+                  </tr>
+                ))}
+                {payments.map((p) => (
+                  <tr key={p.id}>
+                    <Td>{buyerLink(p.buyer_id)}</Td>
+                    <Td>
+                      {t("sales.oldDuePaid")} · {t(`sales.methodName.${p.method}`)}
+                    </Td>
+                    <Td className={num}>—</Td>
+                    <Td className={`${num} text-emerald-700`}>{money(Number(p.amount))}</Td>
+                    <Td className={num}>—</Td>
+                    <Td className="print:hidden">{null}</Td>
+                  </tr>
+                ))}
+                <tr className="font-semibold" data-testid="sales-total-row">
+                  <Td>{t("period.total")}</Td>
+                  <Td>{null}</Td>
+                  <Td className={num}>{money(total.sold)}</Td>
+                  <Td className={num}>{money(total.received)}</Td>
+                  <Td className={num}>{orDash(total.owed)}</Td>
+                  <Td className="print:hidden">{null}</Td>
+                </tr>
+              </Table>
+            )}
+          </Card>
+        ) : (
+          <Card title={t("sales.daysTitle")} description={t("period.openDay")}>
+            {days.length === 0 ? (
+              <EmptyState title={t("sales.noSalesMonth")} />
+            ) : (
+              <Table head={[t("common.date"), ...(farm.has_dairy ? [right(t("sales.milkSold"))] : []), ...(farm.has_layer ? [right(t("sales.eggsSold"))] : []), right(t("sales.soldDay")), right(t("sales.received")), right(t("sales.newDue"))]}>
+                {days.map((d) => (
+                  <ClickRow key={d.day} href={`/dashboard/sales?day=${d.day}`}>
+                    <Td>
+                      <Link href={`/dashboard/sales?day=${d.day}`} className="font-medium text-emerald-700 hover:underline">{f.date(d.day)}</Link>
+                    </Td>
+                    {farm.has_dairy && <Td className={num}>{d.litres > 0 ? litres(d.litres) : "—"}</Td>}
+                    {farm.has_layer && <Td className={num}>{d.eggs > 0 ? f.number(d.eggs) : "—"}</Td>}
+                    <Td className={num}>{orDash(d.sold)}</Td>
+                    <Td className={num}>{orDash(d.received)}</Td>
+                    <Td className={`${num} text-amber-800`}>{orDash(d.owed)}</Td>
+                  </ClickRow>
+                ))}
+                <tr className="font-semibold" data-testid="sales-total-row">
+                  <Td>{t("period.total")}</Td>
+                  {farm.has_dairy && <Td className={num}>{litres(total.litres)}</Td>}
+                  {farm.has_layer && <Td className={num}>{f.number(total.eggs)}</Td>}
+                  <Td className={num}>{money(total.sold)}</Td>
+                  <Td className={num}>{money(total.received)}</Td>
+                  <Td className={num}>{orDash(total.owed)}</Td>
+                </tr>
+              </Table>
+            )}
+          </Card>
+        )}
+
+        <Card title={t("sales.buyers")} className="print:hidden" description={owing.length ? `${t("sales.buyersOwe", { n: f.number(owing.length) })} ${t("sales.duesTotal")}: ${money(dues)}` : t("sales.buyersDesc")}>
           {buyers.length === 0 ? (
             <EmptyState title={t("sales.noBuyers")}>{t("sales.noBuyersBody")}</EmptyState>
           ) : (
@@ -86,48 +176,8 @@ export default async function SalesPage({ searchParams }: PageProps<"/dashboard/
             </Table>
           )}
         </Card>
-
-        <Card title={t("sales.recent")} description={t("sales.recentDesc")}>
-          {sales.length === 0 ? (
-            <EmptyState title={t("sales.noSalesMonth")} />
-          ) : (
-            <Table head={[t("common.date"), t("sales.entry"), t("sales.colAmount"), ""]}>
-              {sales.map((s) => {
-                const owed = Number(s.amount) - Number(s.paid_amount);
-                return (
-                  <tr key={s.id}>
-                    <Td>{f.date(s.sale_date)}</Td>
-                    <Td>
-                      <Badge tone="blue">{t(`sales.productName.${s.product}`)}</Badge>{" "}
-                      <span className="tabular-nums">{f.number(Number(s.quantity), 3)} {t(`sales.unitName.${s.unit}`)}</span>
-                      <span className="block text-xs text-stone-500">
-                        {s.buyer_id ? (
-                          <Link href={`/dashboard/sales/buyers/${s.buyer_id}`} className="hover:underline">{buyerName.get(s.buyer_id) ?? "—"}</Link>
-                        ) : (
-                          t("sales.cash")
-                        )}
-                      </span>
-                    </Td>
-                    <Td className="text-right tabular-nums">
-                      {money(Number(s.amount))}
-                      {owed > 0 && <span className="block text-xs text-amber-800">{t("sales.owedShort", { amount: money(owed) })}</span>}
-                    </Td>
-                    <Td className="whitespace-nowrap">
-                      <Link href={`/dashboard/sales/memo/${s.id}`} className="mr-2 text-sm text-emerald-700 hover:underline">
-                        {t("bill.memoLink")}
-                      </Link>
-                      {canDelete && (
-                        <ConfirmForm action={deleteSale} fields={{ id: s.id }} confirm={t("sales.confirmDeleteSale")} label={t("common.delete")} variant="ghost" />
-                      )}
-                    </Td>
-                  </tr>
-                );
-              })}
-            </Table>
-          )}
-        </Card>
       </div>
-      <p className="mt-3 text-xs text-stone-500">{t("sales.financeNote")}</p>
+      <p className="mt-3 text-xs text-stone-500 print:hidden">{t("sales.financeNote")}</p>
     </>
   );
 }

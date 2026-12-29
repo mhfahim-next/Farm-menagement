@@ -7,6 +7,7 @@ import { payManual, payOnline } from "@/app/(app)/dashboard/plan/pay/actions";
 import type { Currency, MethodKind } from "@/lib/payments";
 import { styleOf } from "@/lib/payments";
 import type { ActionState } from "@/lib/types";
+import { useFarmChanged } from "./farm-tab";
 import { useI18n } from "./i18n-provider";
 import { PaymentMark } from "./payment-mark";
 import { useToast } from "./toast";
@@ -138,8 +139,10 @@ function BrandHeader({ method, children }: { method: CheckoutMethod; children: R
 
 function useFormAction(action: (s: ActionState, fd: FormData) => Promise<ActionState>, onSuccess?: () => void) {
   const { toast } = useToast();
+  const farmChanged = useFarmChanged();
   return useActionState<ActionState, FormData>(async (prev, fd) => {
-    const res = await action(prev, fd);
+    const other = farmChanged();
+    const res = other ? { error: other } : await action(prev, fd);
     if (res?.error) toast("error", res.error);
     if (res?.success) {
       toast("success", res.success);

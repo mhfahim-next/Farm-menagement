@@ -173,7 +173,130 @@ begin
   if public.can_write_animal_photo('../cow.jpg') then raise exception 'a photo path outside a farm was accepted'; end if;
 end $$;
 
+-- 3b. Fixes of December 2026, still as the same farmer (Business, so a second flock fits).
 reset role;
+update public.farms set plan = 'business' where name = 'CI farm';
+set local role authenticated;
+do $$
+declare
+  v_farm uuid := (select id from public.farms where name = 'CI farm');
+  v_cow uuid := (select id from public.cattle where tag_number = 'C-1');
+  v_flock uuid;
+  v_staff uuid;
+  v_sale uuid;
+  v_ok boolean;
+  v_max integer;
+  v_id uuid;
+begin
+  -- an animal is sold once; deleting the sale brings it back
+  insert into public.sales (farm_id, sale_date, product, module, quantity, unit, amount, paid_amount, cattle_id)
+  values (v_farm, current_date - 2, 'animal', 'dairy', 1, 'piece', 90000, 90000, v_cow) returning id into v_sale;
+  if (select status || left_on from public.cattle where id = v_cow) <> 'sold' || (current_date - 2) then
+    raise exception 'selling should mark the animal sold on the day of the sale';
+  end if;
+  v_ok := false;
+  begin
+    insert into public.sales (farm_id, sale_date, product, module, quantity, unit, amount, paid_amount, cattle_id)
+    values (v_farm, current_date, 'animal', 'dairy', 1, 'piece', 90000, 90000, v_cow);
+  exception when others then v_ok := sqlerrm like 'This animal is already sold%';
+  end;
+  if not v_ok then raise exception 'the same animal was sold twice'; end if;
+  insert into public.milk_records (farm_id, cattle_id, record_date, session, quantity_liters) values (v_farm, v_cow, current_date - 3, 'morning', 5);
+  v_ok := false;
+  begin
+    insert into public.milk_records (farm_id, cattle_id, record_date, session, quantity_liters) values (v_farm, v_cow, current_date, 'morning', 5);
+  exception when others then v_ok := true;
+  end;
+  if not v_ok then raise exception 'milk was accepted after the animal was sold'; end if;
+  delete from public.sales where id = v_sale;
+  if (select status from public.cattle where id = v_cow and left_on is null) is distinct from 'active' then
+    raise exception 'deleting the sale should bring the animal back';
+  end if;
+  update public.cattle set status = 'sold' where id = v_cow;
+  if (select x ->> 'left' from jsonb_array_elements(public.animal_profit_data(v_farm, current_date - 30, current_date) -> 'animals') x where x ->> 'tag_number' = 'C-1') is null then
+    raise exception 'an animal marked sold by hand has no leaving date';
+  end if;
+  update public.cattle set status = 'active' where id = v_cow;
+
+  -- no dates in the future
+  v_ok := false;
+  begin
+    insert into public.transactions (farm_id, txn_date, txn_type, category, amount) values (v_farm, current_date + 30, 'expense', 'Feed', 5);
+  exception when others then v_ok := true;
+  end;
+  if not v_ok then raise exception 'an expense in the future was accepted'; end if;
+
+  -- no more deaths than birds, no more broken eggs than eggs
+  insert into public.flocks (farm_id, name, kind, initial_count, placed_date) values (v_farm, 'Layer 1', 'layer', 100, current_date - 30) returning id into v_flock;
+  insert into public.flock_daily_logs (farm_id, flock_id, log_date, mortality, eggs_collected, eggs_broken) values (v_farm, v_flock, current_date - 1, 40, 50, 2);
+  v_ok := false;
+  begin
+    insert into public.flock_daily_logs (farm_id, flock_id, log_date, mortality) values (v_farm, v_flock, current_date, 61);
+  exception when others then v_ok := sqlerrm like 'BIRDS_LEFT:60%';
+  end;
+  if not v_ok then raise exception '61 deaths of 60 birds were accepted'; end if;
+  insert into public.flock_daily_logs (farm_id, flock_id, log_date, mortality) values (v_farm, v_flock, current_date, 60);
+  v_ok := false;
+  begin
+    update public.flock_daily_logs set eggs_broken = 51 where flock_id = v_flock and log_date = current_date - 1;
+  exception when others then v_ok := true;
+  end;
+  if not v_ok then raise exception 'more broken eggs than eggs were accepted'; end if;
+
+  -- a raise keeps the old salary for the months before it
+  insert into public.staff (farm_id, name, monthly_salary) values (v_farm, 'Worker', 10000) returning id into v_staff;
+  update public.staff set monthly_salary = 12000 where id = v_staff;
+  update public.staff set monthly_salary = 13000 where id = v_staff;
+  if (select salary_history from public.staff where id = v_staff)
+     <> jsonb_build_array(jsonb_build_object('until', to_char(now() at time zone 'Asia/Dhaka', 'YYYY-MM'), 'amount', 10000)) then
+    raise exception 'the old salary was not kept';
+  end if;
+  update public.staff set monthly_salary = 14000, salary_history = null where id = v_staff;
+  if (select salary_history from public.staff where id = v_staff) <> '[]'::jsonb then raise exception 'a corrected salary should count for every month'; end if;
+
+  -- an answered AI prompt can't be given back
+  select (public.ai_prompts_status(v_farm) ->> 'max')::integer into v_max;
+  if coalesce(v_max, 1) > 0 then
+    v_id := public.ai_use_prompt(v_farm);
+    perform public.ai_record_usage(v_id, 'm', 10, 10);
+    perform public.ai_cancel_prompt(v_id);
+    if (public.ai_prompts_status(v_farm) ->> 'used')::integer <> 1 then raise exception 'an answered AI prompt was given back'; end if;
+  end if;
+end $$;
+
+reset role;
+
+-- 3c. Plans: a further farm gets the same end date; another plan part-way keeps the days left.
+update public.farms set plan = 'business', plan_expires_at = now() + interval '20 days' where name = 'CI farm';
+set local role authenticated;
+do $$
+begin
+  perform public.create_farm('CI second farm', null, 'BDT', true, false, false, false, false);
+end $$;
+reset role;
+do $$
+declare
+  a public.farms;
+  b public.farms;
+  v_pay uuid;
+begin
+  select * into a from public.farms where name = 'CI farm';
+  select * into b from public.farms where name = 'CI second farm';
+  if b.plan <> 'business' or b.plan_expires_at is distinct from a.plan_expires_at then
+    raise exception 'a further farm should have the same plan until the same day (% until %)', b.plan, b.plan_expires_at;
+  end if;
+  insert into public.payments (farm_id, plan, months, currency, amount, method, status, period_start, period_end)
+  values (a.id, 'business', 1, 'BDT', 1000, (select key from public.payment_methods limit 1), 'paid', now() - interval '10 days', a.plan_expires_at);
+  insert into public.payments (farm_id, plan, months, currency, amount, method, status)
+  values (a.id, 'pro', 1, 'BDT', 500, (select key from public.payment_methods limit 1), 'pending') returning id into v_pay;
+  perform public.payment_apply(v_pay);
+  select * into a from public.farms where name = 'CI farm';
+  -- 20 days at 1000 a month are worth 40 days at 500 a month
+  if a.plan <> 'pro' or abs(extract(epoch from a.plan_expires_at - (now() + interval '1 month' + interval '40 days'))) > 5 then
+    raise exception 'the days left were lost: % until %', a.plan, a.plan_expires_at;
+  end if;
+  if (select plan from public.farms where name = 'CI second farm') <> 'pro' then raise exception 'the second farm should follow'; end if;
+end $$;
 
 -- 4. Deleting your own account (Google Play rule) waits 30 days: refused while others
 --    share a farm you own; a request deletes nothing; signing in again cancels it; only
@@ -296,6 +419,114 @@ begin
   if has_function_privilege('anon', 'public.find_doctors(text, text, boolean, integer)', 'execute') then raise exception 'visitors can list doctors'; end if;
   if has_function_privilege('anon', 'public.invite_listed_doctor(uuid, uuid)', 'execute') then raise exception 'visitors can invite doctors'; end if;
 end $$;
+-- Money in hand: only what was paid counts, from the starting day on.
+set local role authenticated;
+do $$
+declare v_farm uuid := (select id from public.farms where name = 'CI farm'); v_buyer uuid; v_day date := current_date - 200; v_id uuid;
+begin
+  if public.cash_balance(v_farm, v_day) is not null then raise exception 'a balance before it was set up'; end if;
+  insert into public.cash_openings (farm_id, start_date, amount) values (v_farm, v_day, 12000);
+  insert into public.buyers (farm_id, name) values (v_farm, 'Karim') returning id into v_buyer;
+  insert into public.transactions (farm_id, txn_date, txn_type, module, category, amount) values
+    (v_farm, v_day - 1, 'income', 'dairy', 'Other income', 999), (v_farm, v_day, 'expense', 'dairy', 'Feed', 2400);
+  insert into public.sales (farm_id, buyer_id, sale_date, product, module, quantity, unit, unit_price, amount, paid_amount)
+    values (v_farm, v_buyer, v_day, 'milk', 'dairy', 40, 'litre', 75, 3000, 2000);
+  insert into public.buyer_payments (farm_id, buyer_id, pay_date, amount) values (v_farm, v_buyer, v_day + 1, 1000);
+  insert into public.cash_entries (farm_id, entry_date, kind, amount) values (v_farm, v_day, 'take', 2000), (v_farm, v_day + 1, 'count', -50);
+  if public.cash_balance(v_farm, v_day) <> 12000 then raise exception 'opening wrong'; end if;
+  if public.cash_balance(v_farm, v_day + 1) <> 9600 then raise exception 'closing wrong: %', public.cash_balance(v_farm, v_day + 1); end if;
+  if public.cash_balance(v_farm, v_day + 2) <> 10550 then raise exception 'next closing wrong: %', public.cash_balance(v_farm, v_day + 2); end if;
+  -- cash and bank apart: a sale paid by bKash, and cash put in the bank
+  update public.cash_openings set bank_amount = 500 where farm_id = v_farm;
+  insert into public.sales (farm_id, sale_date, product, module, quantity, unit, unit_price, amount, paid_amount, account)
+    values (v_farm, v_day + 2, 'manure', 'dairy', 10, 'kg', 30, 300, 300, 'bank');
+  insert into public.cash_entries (farm_id, entry_date, kind, amount) values (v_farm, v_day + 2, 'deposit', 1000);
+  if (select array_agg(round(x)) from public.cash_sheet(v_farm, v_day - 3, v_day + 3) s,
+        lateral unnest(array[s.cash_open, s.cash_in, s.cash_out, s.cash_close, s.receivable, s.bank_open, s.bank_in, s.bank_out, s.bank_close]) x)
+     <> array[12000, 2000, 4400, 9600, 1000, 500, 0, 0, 500,   9600, 1000, 50, 10550, 0, 500, 0, 0, 500,
+              10550, 0, 1000, 9550, 0, 500, 1300, 0, 1800,   9550, 0, 0, 9550, 0, 1800, 0, 0, 1800]::numeric[] then
+    raise exception 'cash sheet wrong: %', (select json_agg(s) from public.cash_sheet(v_farm, v_day - 3, v_day + 3) s);
+  end if;
+  if public.account_balance(v_farm, v_day + 3, 'cash') + public.account_balance(v_farm, v_day + 3, 'bank') <> public.cash_balance(v_farm, v_day + 3) + 500 then
+    raise exception 'cash and bank do not add up';
+  end if;
+  begin
+    insert into public.cash_entries (farm_id, kind, amount) values (v_farm, 'take', -5);
+    raise exception 'a negative withdrawal was accepted';
+  exception when check_violation then null;
+  end;
+end $$;
+reset role;
+-- Milk in stock: a farm that started it can't sell more than it has.
+set local role authenticated;
+do $$
+declare v_farm uuid := (select id from public.farms where name = 'CI farm'); a uuid; b uuid; d date := current_date - 100; v_sale uuid; v_msg text;
+begin
+  insert into public.cattle (farm_id, tag_number, category) values (v_farm, 'MS-1', 'cow') returning id into a;
+  insert into public.cattle (farm_id, tag_number, category) values (v_farm, 'MS-2', 'cow') returning id into b;
+  -- not started: nothing is refused
+  insert into public.sales (farm_id, sale_date, product, module, quantity, unit, unit_price, amount, paid_amount) values (v_farm, d - 10, 'milk', 'dairy', 50, 'litre', 10, 500, 500);
+  insert into public.milk_stock_openings (farm_id, start_date, litres) values (v_farm, d, 0);
+  insert into public.milk_records (farm_id, cattle_id, record_date, session, quantity_liters) values
+    (v_farm, a, d, 'morning', 70), (v_farm, b, d, 'morning', 70), (v_farm, a, d + 1, 'morning', 70), (v_farm, b, d + 1, 'morning', 70);
+  insert into public.sales (farm_id, sale_date, product, module, quantity, unit, unit_price, amount, paid_amount) values (v_farm, d, 'milk', 'dairy', 120, 'litre', 10, 1200, 1200);
+  begin
+    insert into public.sales (farm_id, sale_date, product, module, quantity, unit, unit_price, amount, paid_amount) values (v_farm, d + 1, 'milk', 'dairy', 161, 'litre', 10, 1610, 1610);
+    raise exception 'sold more milk than there is';
+  exception when check_violation then get stacked diagnostics v_msg = message_text; end;
+  if v_msg <> 'MILK_LEFT:160.00' then raise exception 'wrong message %', v_msg; end if;
+  insert into public.sales (farm_id, sale_date, product, module, quantity, unit, unit_price, amount, paid_amount) values (v_farm, d + 1, 'milk', 'dairy', 160, 'litre', 10, 1600, 1600) returning id into v_sale;
+  -- yesterday's 20 litres are sold now, so they can't be used on that day either
+  begin
+    insert into public.milk_stock_entries (farm_id, entry_date, kind, litres) values (v_farm, d, 'home', 1);
+    raise exception 'used milk that was sold later';
+  exception when check_violation then null; end;
+  -- less milk recorded than was sold
+  begin
+    insert into public.milk_records (farm_id, cattle_id, record_date, session, quantity_liters) values (v_farm, a, d, 'morning', 60), (v_farm, b, d, 'morning', 75)
+      on conflict (cattle_id, record_date, session) do update set quantity_liters = excluded.quantity_liters;
+    raise exception 'milk that was sold was taken off the record';
+  exception when check_violation then get stacked diagnostics v_msg = message_text; end;
+  if v_msg <> 'MILK_USED:5.00' then raise exception 'wrong message %', v_msg; end if;
+  -- the same total split differently is fine, and so is a change of payment
+  insert into public.milk_records (farm_id, cattle_id, record_date, session, quantity_liters) values (v_farm, a, d, 'morning', 60), (v_farm, b, d, 'morning', 80)
+    on conflict (cattle_id, record_date, session) do update set quantity_liters = excluded.quantity_liters;
+  update public.sales set notes = 'x' where id = v_sale;
+  update public.sales set quantity = 150, amount = 1500, paid_amount = 1500 where id = v_sale;
+  insert into public.milk_stock_entries (farm_id, entry_date, kind, litres) values (v_farm, d + 1, 'calf', 4), (v_farm, d + 1, 'count', -1);
+  -- 5 litres left = 5.15 kg
+  begin
+    insert into public.sales (farm_id, sale_date, product, module, quantity, unit, unit_price, amount, paid_amount) values (v_farm, d + 2, 'milk', 'dairy', 5.3, 'kg', 10, 53, 53);
+    raise exception 'sold too many kg';
+  exception when check_violation then null; end;
+  insert into public.sales (farm_id, sale_date, product, module, quantity, unit, unit_price, amount, paid_amount) values (v_farm, d + 2, 'milk', 'dairy', 5.15, 'kg', 10, 51.5, 51.5);
+  begin
+    update public.milk_stock_openings set start_date = d + 1 where farm_id = v_farm;
+    raise exception 'started again with less milk than was sold';
+  exception when check_violation then get stacked diagnostics v_msg = message_text; end;
+  if v_msg <> 'MILK_SHORT:20.00' then raise exception 'wrong message %', v_msg; end if;
+end $$;
+reset role;
+-- deleting a whole farm is never held back by its milk
+do $$
+begin
+  begin
+    delete from public.farms where name = 'CI farm';
+    raise exception using errcode = 'P0002', message = 'undo';
+  exception when no_data_found then null;
+  end;
+end $$;
+
+\o /dev/null
+select set_config('request.jwt.claims', '{"sub":"00000000-0000-4000-8000-0000000000d2","role":"authenticated"}', true);
+\o
+set local role authenticated;
+do $$
+begin
+  if exists (select 1 from public.cash_ledger) or exists (select 1 from public.cash_openings) then raise exception 'someone else can see a farm''s cash'; end if;
+end $$;
+reset role;
+
 -- A doctor (no farm of their own) can't browse other doctors, and a worker can't invite.
 \o /dev/null
 select set_config('request.jwt.claims', '{"sub":"00000000-0000-4000-8000-0000000000d2","role":"authenticated"}', true);

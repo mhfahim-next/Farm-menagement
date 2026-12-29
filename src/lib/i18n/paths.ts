@@ -8,7 +8,7 @@
 import type { Locale } from "./core";
 
 /** First path segments that are not public pages (same address in both languages). */
-const APP_ROOTS = new Set(["dashboard", "admin", "onboarding", "suspended", "invites", "doctor", "api", "auth", "_next", "monitoring"]);
+const APP_ROOTS = new Set(["dashboard", "admin", "onboarding", "suspended", "invites", "doctor", "api", "auth", "new-password", "_next", "monitoring"]);
 
 /** Public pages under an app root. */
 const SITE_EXCEPTIONS = new Set(["/doctor/signup"]);
@@ -72,7 +72,7 @@ export function rememberLocale(locale: Locale) {
 }
 
 /** Public pages that are made per request (they read the address or the session). */
-const DYNAMIC_SITE_PAGES = new Set(["/login", "/signup", "/doctor/signup", "/community/ask", "/community/list", "/blog/search"]);
+const DYNAMIC_SITE_PAGES = new Set(["/login", "/signup", "/forgot", "/doctor/signup", "/community/ask", "/community/list", "/blog/search"]);
 
 /**
  * True for pages rendered on the server for every visit: the signed-in app and

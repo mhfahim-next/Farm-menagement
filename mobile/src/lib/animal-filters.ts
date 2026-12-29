@@ -10,7 +10,7 @@ export const YOUNG_CATEGORIES = ["heifer", "doeling", "buckling", "ewe_lamb", "r
 
 type Lite = { id: string; category: string; sex: string | null; date_of_birth: string | null };
 
-export type FilterContext = { milking: string[]; males: string[]; pregnant: Set<string>; today: string };
+export type FilterContext = { milking: string[]; males: string[]; pregnant: Set<string>; /** Dried off: not milked now. */ dry?: Set<string>; today: string };
 
 /** Animal types marked male in the admin list (bull, buck, ram…). */
 export const maleCategories = (rows: OptionRow[] | null) =>
@@ -29,7 +29,7 @@ function underAYear(dob: string | null, today: string) {
 export function matchesFilter(a: Lite, f: AnimalFilter, c: FilterContext) {
   switch (f) {
     case "milking":
-      return c.milking.includes(a.category);
+      return c.milking.includes(a.category) && !c.dry?.has(a.id);
     case "pregnant":
       return c.pregnant.has(a.id);
     case "young":

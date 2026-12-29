@@ -209,6 +209,15 @@ export default async function StaffDetailPage({ params, searchParams }: PageProp
                   <Input name="monthly_salary" type="number" min="0" step="0.01" inputMode="decimal" defaultValue={s.monthly_salary} required />
                 </Field>
               </div>
+              {s.salary_history !== undefined && (
+                <div className="grid gap-1.5">
+                  <p className="text-xs text-stone-500">{t("staff.raiseHint")}</p>
+                  <label className="flex items-start gap-2 text-sm">
+                    <input type="checkbox" name="salary_all_months" className="mt-0.5 accent-emerald-700" />
+                    {t("staff.salaryAllMonths")}
+                  </label>
+                </div>
+              )}
               <label className="flex items-center gap-2 text-sm">
                 <input type="checkbox" name="active" defaultChecked={s.active} className="accent-emerald-700" />
                 {t("staff.activeLabel")}

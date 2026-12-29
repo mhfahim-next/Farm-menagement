@@ -7,8 +7,9 @@ import { EntryDone } from "@/components/entry-done";
 import { DateField } from "@/components/fields";
 import { FormError } from "@/components/form-error";
 import { OfflineNote } from "@/components/offline-note";
+import { dryCowIds } from "@/lib/breeding";
 import { readView, useCached, writeCache } from "@/lib/cache";
-import { fetchMilkDay, useAnimals, useOptions, type MilkDay } from "@/lib/data";
+import { fetchMilkDay, useAnimals, useDryEvents, useOptions, type MilkDay } from "@/lib/data";
 import { farmToday } from "@/lib/dates";
 import { milkEntry } from "@/lib/entries";
 import { defaultSession, farmHour, fillFrom, filledCount, stepLitres } from "@/lib/entry-helpers";
@@ -39,16 +40,17 @@ export default function MilkSheet() {
   const [day, setDay] = useState(params.day && isDate(params.day) ? params.day : farmToday());
   const [session, setSession] = useState(params.session ?? defaultSession(farmHour()));
   const { data: animals, offline, reload } = useAnimals(farm?.id);
+  const { data: dryEvents, reload: reloadDry } = useDryEvents(farm?.id);
   useFocusEffect(
     useCallback(() => {
       reload();
-    }, [reload]),
+      reloadDry();
+    }, [reload, reloadDry]),
   );
-  const cows = useMemo(() => {
+  const milkable = useMemo(() => {
     const cats = milkingCategories(options);
     return (animals ?? []).filter((a) => a.status === "active" && (a.species ?? "cattle") === "cattle" && cats.includes(a.category));
   }, [animals, options]);
-  const ids = cows.map((c) => c.id);
   const key = `${day}|${session}`;
   // What is already written for this day and milking (kept on the phone too).
   const milk = useCached(farm && isDate(day) ? `milkday.${farm.id}.${day}.${session}` : null, () => fetchMilkDay(farm!.id, day, session));
@@ -59,6 +61,11 @@ export default function MilkSheet() {
   const [done, setDone] = useState<{ total: number; cows: number; queued: boolean } | null>(null);
 
   const existing = milk.data?.values ?? {};
+  // Dry cows are left out, unless this milking already has litres for her (so they can be corrected).
+  const dry = useMemo(() => dryCowIds(dryEvents ?? [], day), [dryEvents, day]);
+  const cows = milkable.filter((c) => !dry.has(c.id) || existing[c.id] !== undefined);
+  const dryCows = milkable.filter((c) => dry.has(c.id) && existing[c.id] === undefined);
+  const ids = cows.map((c) => c.id);
   const onSheet = new Set(ids);
   const values = Object.fromEntries(Object.entries({ ...existing, ...(typed[key] ?? {}) }).filter(([id]) => onSheet.has(id)));
   const total = milkEntry(day, session, values);
@@ -153,7 +160,7 @@ export default function MilkSheet() {
             </Text>
           )}
           {cows.length === 0 ? (
-            <Text style={{ color: theme.colors.onSurfaceVariant, textAlign: "center", marginTop: 24 }}>{t("entry.noCowsBody")}</Text>
+            <Text style={{ color: theme.colors.onSurfaceVariant, textAlign: "center", marginTop: 24 }}>{t(dryCows.length ? "milk.allDry" : "entry.noCowsBody")}</Text>
           ) : (
             <>
               <View style={styles.tools}>
@@ -194,6 +201,12 @@ export default function MilkSheet() {
                 );
               })}
             </>
+          )}
+          {dryCows.length > 0 && (
+            <Text variant="bodySmall" style={{ color: theme.colors.onSurfaceVariant }} testID="dry-cows">
+              {t("milk.dryCows", { n: n(dryCows.length) })} {dryCows.map((c) => `#${c.tag_number}`).join(", ")}{"\n"}
+              {t("milk.dryHint")}
+            </Text>
           )}
         </View>
       </ScrollView>

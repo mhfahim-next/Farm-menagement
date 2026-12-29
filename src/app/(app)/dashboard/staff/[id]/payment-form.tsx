@@ -1,5 +1,6 @@
 "use client";
 
+import { AccountField } from "@/components/account-field";
 import { ActionForm } from "@/components/action-form";
 import { DateInput } from "@/components/date-input";
 import { useI18n } from "@/components/i18n-provider";
@@ -48,6 +49,7 @@ export function PaymentForm({ staffId, defaultAmount, month, today }: { staffId:
               <DateInput name="paid_on" defaultValue={today} max={today} />
             </Field>
           </div>
+          <AccountField />
           <Field label={t("common.notes")}>
             <Input name="note" />
           </Field>

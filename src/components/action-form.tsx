@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { Fragment, startTransition, useActionState, type ReactNode } from "react";
 import { addEntry, fieldsOf, isNetworkError, newId, type OutboxKind } from "@/lib/offline/outbox";
 import type { ActionState } from "@/lib/types";
+import { useFarmChanged } from "./farm-tab";
 import { useI18n } from "./i18n-provider";
 import { announceNavigation } from "./nav-progress";
 import { useResultToast } from "./toast";
@@ -58,6 +59,7 @@ export function ActionForm({
   className = "grid gap-4",
   fullWidthSubmit = false,
   successHref,
+  successDay,
   offline,
   submit,
   children,
@@ -69,6 +71,8 @@ export function ActionForm({
   fullWidthSubmit?: boolean;
   /** Go here after a successful save (used by the dedicated "add" pages). */
   successHref?: string;
+  /** Name of the date field: successHref then opens on that day (?day=…). */
+  successDay?: string;
   offline?: OfflineOptions;
   /**
    * Your own submit buttons in place of the single one, e.g. two buttons with
@@ -80,8 +84,12 @@ export function ActionForm({
   const router = useRouter();
   const { t } = useI18n();
   const readOnly = useReadOnly();
+  const farmChanged = useFarmChanged();
   const [state, dispatch, pending] = useActionState<State, FormData>(async (prev, formData) => {
     const saves = prev?.saves ?? 0;
+    // Offline entries carry their farm themselves (below).
+    const other = offline ? null : farmChanged();
+    if (other) return { error: other, saves };
     if (offline) {
       // The farm it was made for, and an id so a repeat send is recognised.
       formData.set("_farm", offline.farmId);
@@ -114,7 +122,8 @@ export function ActionForm({
     // (e.g. the plan limit is now reached) before an effect would run.
     if (result?.success && successHref) {
       announceNavigation();
-      router.push(successHref);
+      const day = successDay && formData.get(successDay);
+      router.push(day ? `${successHref}?day=${day}` : successHref);
     }
     return result ? { ...result, saves: result.success ? saves + 1 : saves } : null;
   }, null);

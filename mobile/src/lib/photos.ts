@@ -30,7 +30,7 @@ export async function uploadPhoto(bucket: "animal-photos" | "avatars", folder: s
   const body = await (await fetch(uri)).arrayBuffer();
   const path = `${folder}/${name ?? uuid()}.jpg`;
   const { error } = await supabase.storage.from(bucket).upload(path, body, { contentType: "image/jpeg", upsert: Boolean(name) });
-  if (error) throw new Error(error.message);
+  if (error) throw error;
   return path;
 }
 

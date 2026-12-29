@@ -92,7 +92,7 @@ export type SyncNote = Conflict & { id: string; userId: string; farmId: string; 
 
 /**
  * Sends one entry: null (or the conflicts met) when saved, else the error and
- * whether it was the connection.
+ * whether to try again later (no connection, or the server is busy).
  */
 export type Sender = (e: OutboxEntry) => Promise<{ error: string; network: boolean } | { conflicts: Conflict[] } | null>;
 
@@ -229,12 +229,17 @@ export function remove(store: Store, id: string) {
   write(store, readAll(store).filter((x) => x.id !== id));
 }
 
+/** A refused entry waits again, to be sent once more (the cause may be gone). */
+export function retry(store: Store, id: string) {
+  write(store, readAll(store).map((x) => (x.id === id ? { ...x, error: null } : x)));
+}
+
 /** This person's entries, oldest first. */
 export const mine = (store: Store, userId: string) => readAll(store).filter((e) => e.userId === userId).sort((a, b) => a.createdAt - b.createdAt);
 
 /**
- * Sends this person's waiting entries in order. Stops at the first connection
- * failure (the rest wait too); an entry the server refuses is marked and skipped.
+ * Sends this person's waiting entries in order. Stops when there is no
+ * connection or the server is busy (the rest wait too); an entry the server refuses is marked and skipped.
  */
 export async function flush(store: Store, userId: string, send: Sender, onConflict?: (e: OutboxEntry, c: Conflict[]) => void) {
   let sent = 0;

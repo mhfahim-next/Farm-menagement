@@ -1,7 +1,9 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { ButtonLink, Card, EmptyState, PageHeader } from "@/components/ui";
+import Link from "@/components/local-link";
 import { requireRole, STAFF } from "@/lib/auth";
+import { loadDryCows } from "@/lib/breeding-data";
 import { milkingCategories } from "@/lib/cattle";
 import { today } from "@/lib/format";
 import { getI18n } from "@/lib/i18n/server";
@@ -23,7 +25,7 @@ export default async function NewMilkPage({ searchParams }: PageProps<"/dashboar
   const date = typeof sp.date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(sp.date) ? sp.date : today();
   const session = sessions.find((s) => s.value === sp.session)?.value ?? sessions[0]?.value ?? "morning";
 
-  const [cowsRes, dayRes] = await Promise.all([
+  const [cowsRes, dayRes, dry] = await Promise.all([
     supabase
       .from("cattle")
       .select("id, tag_number, name")
@@ -37,10 +39,14 @@ export default async function NewMilkPage({ searchParams }: PageProps<"/dashboar
       .select("cattle_id, session, quantity_liters, fat_percent")
       .eq("farm_id", farm.id)
       .eq("record_date", date),
+    loadDryCows({ supabase, farm }, date),
   ]);
-  const cows = cowsRes.data ?? [];
   const dayRows = dayRes.data ?? [];
   const existing = new Map(dayRows.filter((r) => r.session === session).map((r) => [r.cattle_id, r]));
+  // Dry cows are left out, unless this milking already has litres for her (so they can be corrected).
+  const milkable = cowsRes.data ?? [];
+  const cows = milkable.filter((c) => !dry.has(c.id) || existing.has(c.id));
+  const dryCows = milkable.filter((c) => dry.has(c.id) && !existing.has(c.id));
   const onSheet = new Set(cows.map((c) => c.id));
   const offSheet = [...existing.values()].filter((r) => !onSheet.has(r.cattle_id)).reduce((s, r) => s + Number(r.quantity_liters), 0);
 
@@ -54,7 +60,7 @@ export default async function NewMilkPage({ searchParams }: PageProps<"/dashboar
       <Card className="max-w-3xl">
 
           {cows.length === 0 ? (
-            <EmptyState title={t("milk.noCowsTitle")}>{t("milk.noCowsBody")}</EmptyState>
+            <EmptyState title={t("milk.noCowsTitle")}>{dryCows.length ? t("milk.allDry") : t("milk.noCowsBody")}</EmptyState>
           ) : (
             <MilkSheet
               key={`${date}-${session}`}
@@ -71,6 +77,16 @@ export default async function NewMilkPage({ searchParams }: PageProps<"/dashboar
             />
           )}
         </Card>
+      {dryCows.length > 0 && (
+        <p className="mt-4 max-w-3xl text-sm text-stone-500" data-testid="dry-cows">
+          <span className="font-medium">{t("milk.dryCows", { n: dryCows.length })}</span> {dryCows.map((c) => (c.name ? `${c.tag_number} · ${c.name}` : c.tag_number)).join(", ")}
+          <br />
+          {t("milk.dryHint")}{" "}
+          <Link href="/dashboard/breeding" className="text-emerald-700 hover:underline">
+            {t("nav.breeding")}
+          </Link>
+        </p>
+      )}
     </>
   );
 }

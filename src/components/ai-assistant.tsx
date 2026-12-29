@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { askAssistant, confirmProposal } from "@/app/(app)/dashboard/assistant/actions";
 import type { ChatTurn, Proposal } from "@/lib/ai/types";
+import { useFarmChanged } from "@/components/farm-tab";
 import { useI18n } from "./i18n-provider";
 import { useToast } from "./toast";
 import { Button, Spinner } from "./ui";
@@ -32,6 +33,7 @@ type RecognitionCtor = new () => Recognition;
 export function AiAssistant({ initial }: { initial: Status }) {
   const { t, locale } = useI18n();
   const { toast } = useToast();
+  const farmChanged = useFarmChanged();
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [msgs, setMsgs] = useState<Msg[]>([]);
@@ -122,6 +124,8 @@ export function AiAssistant({ initial }: { initial: Status }) {
   }
 
   async function confirm(msgId: number, p: PState) {
+    const other = farmChanged();
+    if (other) return toast("error", other);
     patch(msgId, p.id, "saving");
     const res = await confirmProposal(p.kind, p.fields);
     if (res?.error) {

@@ -29,6 +29,7 @@ export const common = {
   "common.errorGeneric": "Something went wrong. Please try again.",
   "common.dbDuplicate": "A record with these details already exists.",
   "common.dbRange": "Some values are out of the allowed range.",
+  "common.dbFuture": "The date can't be in the future.",
   "common.dbForbidden": "You don't have permission to do that.",
   "common.language": "Language",
   "lang.en": "English",

@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useTransition } from "react";
 import type { ActionState } from "@/lib/types";
+import { useFarmChanged } from "./farm-tab";
 import { useI18n } from "./i18n-provider";
 import { useToast } from "./toast";
 import { Button, Spinner } from "./ui";
@@ -24,6 +25,7 @@ export function DeleteButton({
   const { t } = useI18n();
   const { toast } = useToast();
   const router = useRouter();
+  const farmChanged = useFarmChanged();
   const [pending, startTransition] = useTransition();
 
   return (
@@ -33,6 +35,8 @@ export function DeleteButton({
       disabled={pending}
       data-testid="delete-animal"
       onClick={() => {
+        const other = farmChanged();
+        if (other) return toast("error", other);
         if (!window.confirm(confirm)) return;
         const formData = new FormData();
         formData.set("id", id);

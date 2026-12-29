@@ -1,12 +1,15 @@
 import "server-only";
 import { createServerClient } from "@supabase/ssr";
 import { createClient as createTokenClient } from "@supabase/supabase-js";
-import { cookies } from "next/headers";
+import { cookies, headers } from "next/headers";
+import { allRowsFetch } from "@/lib/all-rows";
 import { appRequest } from "@/lib/app-request";
 import { SUPABASE_KEY, SUPABASE_URL } from "./env";
+import { strictReads } from "./strict-reads";
 
 function cookieClient(cookieStore: Awaited<ReturnType<typeof cookies>>) {
   return createServerClient(SUPABASE_URL, SUPABASE_KEY, {
+    global: { fetch: allRowsFetch() },
     cookies: {
       getAll() {
         return cookieStore.getAll();
@@ -31,9 +34,11 @@ export async function createClient() {
   const app = appRequest();
   if (app) {
     return createTokenClient(SUPABASE_URL, SUPABASE_KEY, {
-      global: { headers: { Authorization: `Bearer ${app.token}` } },
+      global: { fetch: allRowsFetch(), headers: { Authorization: `Bearer ${app.token}` } },
       auth: { persistSession: false, autoRefreshToken: false },
     }) as unknown as ReturnType<typeof cookieClient>;
   }
-  return cookieClient(await cookies());
+  const client = cookieClient(await cookies());
+  // A form being saved answers with a message of its own, so what was typed stays on the screen.
+  return (await headers()).has("next-action") ? client : strictReads(client);
 }

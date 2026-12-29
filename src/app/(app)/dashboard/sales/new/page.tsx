@@ -4,6 +4,7 @@ import { ButtonLink, Card, PageHeader } from "@/components/ui";
 import { requireRole, STAFF } from "@/lib/auth";
 import { today } from "@/lib/format";
 import { getI18n } from "@/lib/i18n/server";
+import { loadMilkStock } from "@/lib/milk-stock-data";
 import { keepsAnimals } from "@/lib/modules";
 import type { Product } from "@/lib/trade";
 
@@ -13,7 +14,8 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 export default async function NewSalePage({ searchParams }: PageProps<"/dashboard/sales/new">) {
-  const { supabase, farm } = await requireRole(STAFF);
+  const ctx = await requireRole(STAFF);
+  const { supabase, farm } = ctx;
   const { t } = await getI18n();
   const { buyer, product: wanted, flock } = await searchParams;
   const [{ data: buyers }, { data: cattle }, { data: flocks }, { data: meat }] = await Promise.all([
@@ -28,6 +30,7 @@ export default async function NewSalePage({ searchParams }: PageProps<"/dashboar
       ? supabase.from("flocks").select("id, name").eq("farm_id", farm.id).neq("kind", "layer").eq("status", "active").is("deleted_at", null).order("placed_date", { ascending: false })
       : Promise.resolve({ data: [] }),
   ]);
+  const milk = farm.has_dairy ? await loadMilkStock(ctx) : null;
   const meatRows = (meat ?? []) as { id: string; name: string }[];
   const { data: meatStats } = meatRows.length
     ? await supabase.from("flock_stats").select("flock_id, current_count").in("flock_id", meatRows.map((x) => x.id))
@@ -67,6 +70,7 @@ export default async function NewSalePage({ searchParams }: PageProps<"/dashboar
           presetBuyer={typeof buyer === "string" ? buyer : undefined}
           products={products}
           meatFlocks={meatFlocks}
+          milk={milk && { start: milk.start, litres: milk.litres, days: milk.days.map(({ day, closing }) => ({ day, closing })) }}
           presetProduct={typeof wanted === "string" ? (wanted as Product) : undefined}
           presetFlock={typeof flock === "string" ? flock : undefined}
         />

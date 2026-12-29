@@ -65,17 +65,15 @@ export async function saveDailyLog(_: ActionState, formData: FormData): Promise<
       farm_id: farm.id,
       flock_id: flockId,
       log_date: logDate,
-      eggs_collected: int(formData, "eggs_collected") ?? 0,
-      eggs_broken: int(formData, "eggs_broken") ?? 0,
-      mortality: int(formData, "mortality") ?? 0,
-      culled: int(formData, "culled") ?? 0,
-      feed_kg: num(formData, "feed_kg"),
-      water_liters: num(formData, "water_liters"),
+      // The form sends every field; the assistant only what was said ("3 birds
+      // died"). What was not sent keeps what is saved for the day.
+      ...Object.fromEntries(["eggs_collected", "eggs_broken", "mortality", "culled"].filter((k) => formData.has(k)).map((k) => [k, int(formData, k) ?? 0])),
+      ...Object.fromEntries(["feed_kg", "water_liters"].filter((k) => formData.has(k)).map((k) => [k, num(formData, k)])),
       // Only meat-batch forms send a weight; other forms keep what was saved.
       ...(formData.has("avg_weight_g") ? { avg_weight_g: num(formData, "avg_weight_g") } : {}),
       // Only sent when the form offers stock feed; otherwise the saved choice is kept.
       ...(formData.has("feed_item_id") ? { feed_item_id: str(formData, "feed_item_id") } : {}),
-      notes: str(formData, "notes"),
+      ...(formData.has("notes") ? { notes: str(formData, "notes") } : {}),
     },
     { onConflict: "flock_id,log_date" },
   );

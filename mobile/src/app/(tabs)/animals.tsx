@@ -9,7 +9,8 @@ import { FadeIn, SkeletonList } from "@/components/motion";
 import { OfflineNote } from "@/components/offline-note";
 import { ANIMAL_FILTERS, maleCategories, matchesFilter, type AnimalFilter } from "@/lib/animal-filters";
 import { useCached } from "@/lib/cache";
-import { isStaff, useAnimals, useOptions, type Animal } from "@/lib/data";
+import { isStaff, useAnimals, useOptions, type Animal, useDryEvents } from "@/lib/data";
+import { dryCowIds } from "@/lib/breeding";
 import { farmToday } from "@/lib/dates";
 import { fetchPregnancy } from "@/lib/herd-data";
 import { useDescribe } from "@/lib/describe";
@@ -49,16 +50,20 @@ function Animals() {
   // Who is pregnant: the same list as the pregnancy tracker (loaded only when that filter is on).
   const preg = useCached(filter === "pregnant" && farm ? `pregnancy.${farm.id}.${today}` : null, () => fetchPregnancy(farm!.id, today));
   const filters = ANIMAL_FILTERS.filter((f) => (f === "milking" ? Boolean(farm?.has_dairy) : f === "pregnant" ? breeds : true));
+  const { data: dryEvents, reload: reloadDry } = useDryEvents(farm?.has_dairy ? farm.id : undefined);
   // Up to date after a sale or a birth recorded elsewhere in the app.
   useFocusEffect(
     useCallback(() => {
       reload();
-    }, [reload]),
+      reloadDry();
+    }, [reload, reloadDry]),
   );
+
+  const dry = useMemo(() => dryCowIds(dryEvents ?? [], today), [dryEvents, today]);
 
   const list = useMemo(() => {
     const needle = q.trim().toLowerCase();
-    const ctx = { milking: milkingCategories(options), males: maleCategories(options), pregnant: new Set((preg.data?.board ?? []).map((c) => c.id)), today };
+    const ctx = { milking: milkingCategories(options), males: maleCategories(options), pregnant: new Set((preg.data?.board ?? []).map((c) => c.id)), dry, today };
     return (data ?? []).filter(
       (a) =>
         (!onlyActive || a.status === "active") &&
@@ -66,7 +71,7 @@ function Animals() {
         matchesFilter(a, filter, ctx) &&
         (!needle || a.tag_number.toLowerCase().includes(needle) || (a.name ?? "").toLowerCase().includes(needle)),
     );
-  }, [data, q, onlyActive, group, hasCattle, hasGoats, filter, options, preg.data, today]);
+  }, [data, q, onlyActive, group, hasCattle, hasGoats, filter, options, preg.data, dry, today]);
 
   const describe = useDescribe(options);
   const milking = useMemo(() => milkingCategories(options), [options]);
@@ -172,7 +177,7 @@ function Animals() {
           const badges: Badge[] = [];
           if (a.status !== "active") badges.push({ label: optionLabel(options, "cattle_status", a.status, locale), tone: "muted" });
           if (a.is_fattening) badges.push({ label: t("animals.fattening"), icon: "weight-kilogram", tone: "info" });
-          if (a.status === "active" && milking.includes(a.category)) badges.push({ label: t("animals.f.milking"), icon: "water", tone: "good" });
+          if (a.status === "active" && milking.includes(a.category) && !dry.has(a.id)) badges.push({ label: t("animals.f.milking"), icon: "water", tone: "good" });
           if (pregnantIds.has(a.id)) badges.push({ label: t("animals.f.pregnant"), icon: "heart", tone: "warn" });
           return (
             <FadeIn index={index}>
