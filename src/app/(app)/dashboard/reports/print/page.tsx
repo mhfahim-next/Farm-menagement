@@ -42,7 +42,7 @@ export default async function ReportPrintPage({ searchParams }: PageProps<"/dash
   const dates = new Set(cols.filter((i) => report.rows.some((r) => isDate(r[i]))));
   const money = new Set(report.money);
   const show = (v: Cell, i: number, fmt?: "money" | "exact" | "number") => {
-    if (v === null || v === undefined || v === "") return "—";
+    if (v === null || v === undefined || v === "") return kind === "milkyear" ? "" : "—"; // its empty cells are months to come
     if (typeof v === "number" && fmt === "exact") return f.moneyExact(v, farm.currency);
     if (typeof v === "number" && (fmt === "money" || (!fmt && money.has(i)))) return f.money(v, farm.currency);
     if (money.has(i) && !fmt && !Number.isNaN(Number(v))) return f.money(Number(v), farm.currency);
@@ -56,11 +56,20 @@ export default async function ReportPrintPage({ searchParams }: PageProps<"/dash
     ...(ie ? ([[t("finance.income"), ie.income], [t("finance.expenses"), ie.expense], [t("finance.profit"), ie.income - ie.expense]] as [string, number][]).map(([k, v]): [string, string] => [k, f.money(v, farm.currency)]) : []),
     ...cols.filter((i) => report.totals.has(i)).map((i): [string, string] => [report.header[i], show(report.totals.get(i)!, i)]),
   ];
+  // Neighbouring columns under one heading. (There a long column name goes on two lines, not in a wide column.)
+  const bands: { label: string | null; span: number }[] = [];
+  for (const i of cols) {
+    const label = report.bands?.[i] ?? null;
+    const last = bands[bands.length - 1];
+    if (last && last.label === label) last.span++;
+    else bands.push({ label, span: 1 });
+  }
   const title = t(`reports.${kind as "sales"}`);
   const rows = report.rows.slice(0, MAX_ROWS);
   const dated = report.byDate;
   const groups = dated ? sameDate(rows, (r) => r[0]) : rows.map((r) => [r]);
-  const cell = (i: number) => `px-1.5 py-1 align-top ${numeric.has(i) ? "whitespace-nowrap text-right tabular-nums" : dates.has(i) || i === 0 ? "whitespace-nowrap" : "break-words"}`;
+  // A month with a summary under it has to fit one sheet.
+  const cell = (i: number) => `px-1.5 ${report.footer ? "py-0.5" : "py-1"} align-top ${numeric.has(i) ? "whitespace-nowrap text-right tabular-nums" : dates.has(i) || i === 0 ? "whitespace-nowrap" : "break-words"}`;
 
   return (
     <>
@@ -85,14 +94,14 @@ export default async function ReportPrintPage({ searchParams }: PageProps<"/dash
             <p className="text-xl font-bold">{farm.name}</p>
             <h1 className="font-semibold text-emerald-700">{title}</h1>
             <p className="text-sm text-stone-600">
-              {report.from && report.to && `${f.date(report.from)} – ${f.date(report.to)} · `}
+              {report.from && report.to && `${report.from === report.to ? "" : `${f.date(report.from)} – `}${f.date(report.to)} · `}
               {t("print.generated", { date: f.date(today()) })}
             </p>
           </div>
           {/* eslint-disable-next-line @next/next/no-img-element -- small static SVG */}
           <img src="/brand/icon.svg" alt="FarmFlows" width={40} height={40} />
         </header>
-        <div className="my-4 flex flex-wrap gap-2">
+        <div className={tiles.length ? "my-4 flex flex-wrap gap-2" : "h-3"}>
           {rows.length > 0 && tiles.map(([k, v], i) => (
             <div key={i} className="min-w-28 flex-1 rounded-lg border border-stone-200 px-3 py-2">
               <p className="text-xs text-stone-500">{k}</p>
@@ -103,11 +112,20 @@ export default async function ReportPrintPage({ searchParams }: PageProps<"/dash
         {rows.length === 0 ? (
           <p className="py-6 text-center text-stone-500">{t("reports.empty")}</p>
         ) : (
-          <table className={`w-full text-left ${cols.length > 8 ? "text-[10px]" : "text-xs"}`}>
+          <table className={`w-full text-left ${cols.length > (kind === "milkyear" ? 9 : 8) ? "text-[10px]" : "text-xs"}`}>
             <thead>
+              {report.bands && (
+                <tr className="bg-emerald-50 text-emerald-800 [print-color-adjust:exact]">
+                  {bands.map((b, n) => (
+                    <th key={n} colSpan={b.span} className={`px-1.5 pt-1.5 text-center font-semibold ${b.label ? "border-l border-emerald-200" : ""}`}>
+                      {b.label}
+                    </th>
+                  ))}
+                </tr>
+              )}
               <tr className="bg-emerald-50 text-emerald-800 [print-color-adjust:exact]">
                 {cols.map((i) => (
-                  <th key={i} className={`px-1.5 py-1.5 font-semibold ${numeric.has(i) ? "text-right" : ""}`}>
+                  <th key={i} className={`px-1.5 py-1.5 font-semibold ${numeric.has(i) ? "text-right" : ""} ${report.bands && report.header[i].length > 12 ? "w-16" : ""}`}>
                     {report.header[i]}
                   </th>
                 ))}
@@ -124,7 +142,7 @@ export default async function ReportPrintPage({ searchParams }: PageProps<"/dash
                       </tr>
                     );
                   return (
-                  <tr key={k} className={`break-inside-avoid border-b border-stone-200 ${look?.as === "total" ? "font-bold" : ""}`}>
+                  <tr key={k} className={`break-inside-avoid border-b border-stone-200 ${look?.as === "total" ? `font-bold ${kind === "milkyear" ? "border-t-2 border-t-emerald-700 bg-emerald-50 [print-color-adjust:exact]" : ""}` : ""}`}>
                     {/* The date once for all of its lines. */}
                     {dated && k === 0 && (
                       <td rowSpan={g.length} className="whitespace-nowrap border-r border-stone-200 px-1.5 py-1 align-top font-semibold">
@@ -153,6 +171,19 @@ export default async function ReportPrintPage({ searchParams }: PageProps<"/dash
               )}
             </tbody>
           </table>
+        )}
+        {report.footer && (
+          <section className="mt-4 break-inside-avoid" data-testid="report-summary">
+            <h2 className="mb-1 font-bold text-emerald-700">{report.footer.title}</h2>
+            <dl className="gap-x-6 border-t border-stone-300 text-xs sm:columns-3 print:columns-3 print:text-[10px]">
+              {report.footer.items.map(([label, shown]) => (
+                <div key={label} className="flex break-inside-avoid justify-between gap-3 border-b border-stone-200 py-1 print:py-0.5">
+                  <dt className="text-stone-600">{label}</dt>
+                  <dd className="whitespace-nowrap font-semibold tabular-nums">{shown}</dd>
+                </div>
+              ))}
+            </dl>
+          </section>
         )}
       </article>
     </>

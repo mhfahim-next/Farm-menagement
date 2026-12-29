@@ -100,6 +100,8 @@ export type Sale = {
   /** Birds in a bird sale (the quantity is their weight in kg). */
   head_count?: number | null;
   notes: string | null;
+  /** Milk: which milking it came from; empty for the whole day. */
+  session?: "morning" | "evening" | null;
 };
 
 export type Payment = { id: string; buyer_id: string; pay_date: string; amount: number; method: PayMethod; notes: string | null };

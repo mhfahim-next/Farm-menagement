@@ -9,7 +9,7 @@ import { getPlanContext } from "@/lib/plans";
 import { keepsAnimals, keepsPoultry, type FarmKinds } from "@/lib/modules";
 import type { Kind } from "@/lib/report-data";
 import { datePresets } from "@/lib/report-sums";
-import { mayRead } from "@/lib/summary-reports";
+import { isSummary, mayRead } from "@/lib/summary-reports";
 
 export async function generateMetadata(): Promise<Metadata> {
   const { t } = await getI18n();
@@ -19,10 +19,13 @@ export async function generateMetadata(): Promise<Metadata> {
 type Entry = { kind: Kind; uses: ReportCard["uses"]; if?: (farm: FarmKinds) => boolean };
 const dairy = (f: FarmKinds) => f.has_dairy;
 
+/** Reports added on 28 and 29 December 2026 say "New" until this day. */
+const NEW_UNTIL = "2027-01-31";
+
 const GROUPS: { key: "summary" | "money" | "milk" | "animals" | "poultry" | "stock"; reports: Entry[] }[] = [
   { key: "summary", reports: [{ kind: "monthly", uses: "month" }, { kind: "upcoming", uses: "none" }] },
   { key: "money", reports: [{ kind: "finance", uses: "range" }, { kind: "costs", uses: "range" }, { kind: "sales", uses: "range" }, { kind: "dues", uses: "none" }] },
-  { key: "milk", reports: [{ kind: "milk", uses: "range", if: keepsAnimals }, { kind: "cows", uses: "range", if: keepsAnimals }, { kind: "milkstock", uses: "range", if: dairy }] },
+  { key: "milk", reports: [{ kind: "milkbook", uses: "month", if: dairy }, { kind: "milkyear", uses: "year", if: dairy }, { kind: "milkdaily", uses: "range", if: keepsAnimals }, { kind: "milk", uses: "range", if: keepsAnimals }, { kind: "cows", uses: "range", if: keepsAnimals }, { kind: "milkstock", uses: "range", if: dairy }] },
   { key: "animals", reports: [{ kind: "cattle", uses: "none", if: keepsAnimals }, { kind: "weights", uses: "range", if: keepsAnimals }, { kind: "health", uses: "range", if: keepsAnimals }, { kind: "breeding", uses: "range", if: keepsAnimals }] },
   { key: "poultry", reports: [{ kind: "flocks", uses: "range", if: keepsPoultry }] },
   { key: "stock", reports: [{ kind: "stocknow", uses: "none" }, { kind: "stock", uses: "range" }, { kind: "payroll", uses: "month" }] },
@@ -40,7 +43,7 @@ export default async function ReportsPage() {
     title: t(`reports.group.${g.key}`),
     reports: g.reports
       .filter((r) => mayRead(r.kind, role) && (!r.if || r.if(farm)))
-      .map((r) => ({ kind: r.kind, uses: r.uses, title: t(`reports.${r.kind as "sales"}`), description: t(`reports.${r.kind as "sales"}Desc`) })),
+      .map((r) => ({ kind: r.kind, uses: r.uses, isNew: isSummary(r.kind) && today() <= NEW_UNTIL, title: t(`reports.${r.kind as "sales"}`), description: t(`reports.${r.kind as "sales"}Desc`) })),
   })).filter((g) => g.reports.length > 0);
 
   return (

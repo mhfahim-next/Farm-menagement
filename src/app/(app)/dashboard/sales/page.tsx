@@ -18,7 +18,7 @@ export async function generateMetadata(): Promise<Metadata> {
 
 export default async function SalesPage({ searchParams }: PageProps<"/dashboard/sales">) {
   const { supabase, farm, role } = await requireRole(READERS);
-  const { t, f } = await getI18n();
+  const { t, f, o } = await getI18n();
   const period = periodOf(await searchParams, today());
   const { from, to } = period;
 
@@ -87,6 +87,7 @@ export default async function SalesPage({ searchParams }: PageProps<"/dashboard/
                     <Td>
                       {t(`sales.productName.${s.product}`)} {f.number(Number(s.quantity), 3)} {t(`sales.unitName.${s.unit}`)}
                       {s.unit_price != null && ` × ${money(Number(s.unit_price))}`}
+                      {s.session && <span className="text-stone-500"> · {o("milk_session", s.session)}</span>}
                       {s.notes && <span className="block text-xs text-stone-500">{s.notes}</span>}
                     </Td>
                     <Td className={num}>{money(Number(s.amount))}</Td>

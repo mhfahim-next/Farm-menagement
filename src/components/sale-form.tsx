@@ -41,7 +41,7 @@ export function SaleForm({
   /** The milk stock, when the farm keeps one: more than it holds can't be sold. */
   milk?: { start: string; litres: number; days: { day: string; closing: number }[] } | null;
 }) {
-  const { t, f } = useI18n();
+  const { t, f, options } = useI18n();
   const [buyerId, setBuyerId] = useState(presetBuyer ?? "");
   const buyer = buyers.find((b) => b.id === buyerId);
   const first = presetProduct && products.includes(presetProduct) ? presetProduct : (products[0] ?? "milk");
@@ -175,6 +175,20 @@ export function SaleForm({
       {perBird !== null && <p className="-mt-2 text-xs text-stone-500">{t("broiler.perBird", { kg: f.number(perBird, 2) })}</p>}
       {eggs !== null && <p className="-mt-2 text-xs text-stone-500">{t("sales.eggsEquals", { n: f.number(eggs) })}</p>}
 
+      {product === "milk" && (
+        <Field label={t("sales.session")}>
+          <Select
+            name="session"
+            required
+            defaultValue=""
+            options={[
+              { value: "", label: t("sales.pickSession") },
+              ...options("milk_session").filter((s) => s.value === "morning" || s.value === "evening"),
+              { value: "day", label: t("sales.wholeDay") },
+            ]}
+          />
+        </Field>
+      )}
       {product === "milk" && (
         <div className="grid grid-cols-2 gap-3">
           <Field label={t("sales.fat")}>

@@ -1,6 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { requireFarm, STAFF } from "@/lib/auth";
-import { attachment, toCsv } from "@/lib/csv";
+import { attachment, toCsv, type Cell } from "@/lib/csv";
 import { getI18n } from "@/lib/i18n/server";
 import { getPlanContext } from "@/lib/plans";
 import { mayRead } from "@/lib/summary-reports";
@@ -21,7 +21,10 @@ export async function GET(request: NextRequest) {
   if (!KINDS.includes(kind)) return new NextResponse("Unknown report", { status: 400 });
 
   const report = await reportTable(ctx, kind, params);
-  return new NextResponse(toCsv(report.header, report.rows), {
+  // A sheet has one heading line, so "Milk sold" goes in front of its "Morning"; the summary follows the table.
+  const header = report.header.map((h, i) => (report.bands?.[i] ? `${report.bands[i]}: ${h}` : h));
+  const footer: Cell[][] = report.footer ? [[], [report.footer.title], ...report.footer.items.map(([label, , value]) => [label, value])] : [];
+  return new NextResponse(toCsv(header, [...report.rows, ...footer]), {
     headers: {
       "Content-Type": "text/csv; charset=utf-8",
       "Content-Disposition": attachment(`${report.fileName}.csv`),

@@ -1,5 +1,6 @@
 // The sums behind the summary reports. Pure helpers.
 import { addMonths, monthBounds } from "./bill.ts";
+import { milkLitres } from "./milk-stock.ts";
 
 const DAY = 86_400_000;
 const r2 = (n: number) => Math.round(n * 100) / 100;
@@ -11,7 +12,10 @@ export type Range = { from: string; to: string };
 /** The date buttons on the Reports page. */
 export function datePresets(today: string) {
   const month = today.slice(0, 7);
+  const yesterday = shift(today, -1);
   return {
+    today: { from: today, to: today },
+    yesterday: { from: yesterday, to: yesterday },
     last30: { from: shift(today, -29), to: today },
     thisMonth: { from: `${month}-01`, to: today },
     lastMonth: monthBounds(addMonths(month, -1))!,
@@ -122,4 +126,113 @@ export function addSummaries<T extends { month: string }>(rows: T[]): T | null {
   const out: Record<string, unknown> = { ...rows[0] };
   for (const r of rows.slice(1)) for (const [k, v] of Object.entries(r)) if (k !== "month") out[k] = Number(out[k] ?? 0) + Number(v ?? 0);
   return out as T;
+}
+
+type MilkIn = { cattle_id: string; record_date: string; session: string; quantity_liters: number };
+export type MilkDay = { day: string; morning: number | null; evening: number | null; other: number | null; total: number; cows: number };
+
+const plus = (a: number | null, b: number) => r2((a ?? 0) + b);
+
+/** The whole herd's milk per day, the oldest day first; a milking nobody wrote down stays empty. */
+export function milkByDay(rows: MilkIn[]): MilkDay[] {
+  const days = new Map<string, MilkDay & { seen: Set<string> }>();
+  for (const r of rows) {
+    const d = days.get(r.record_date) ?? { day: r.record_date, morning: null, evening: null, other: null, total: 0, cows: 0, seen: new Set<string>() };
+    const n = Number(r.quantity_liters);
+    const key = r.session === "morning" || r.session === "evening" ? r.session : "other";
+    d[key] = plus(d[key], n);
+    d.total = plus(d.total, n);
+    if (n > 0) d.seen.add(r.cattle_id);
+    days.set(r.record_date, d);
+  }
+  return [...days.values()].map(({ seen, ...d }) => ({ ...d, cows: seen.size })).sort((a, b) => a.day.localeCompare(b.day));
+}
+
+/** Averages, best and lowest day. Today is left out until its evening milk is in: half a day isn't a low day. */
+export function milkDayStats(days: MilkDay[], today: string) {
+  const whole = days.filter((d) => d.day !== today || d.evening !== null);
+  const list = whole.length ? whole : days;
+  if (list.length === 0) return null;
+  const total = list.reduce((s, d) => s + d.total, 0);
+  const cowDays = list.reduce((s, d) => s + d.cows, 0);
+  const by = [...list].sort((a, b) => b.total - a.total);
+  return { days: list.length, perDay: r2(total / list.length), perCow: cowDays ? r2(total / cowDays) : null, best: by[0], lowest: by[by.length - 1] };
+}
+
+type MilkSale = { sale_date: string; session?: string | null; quantity: number; unit: string; amount: number; paid_amount: number };
+export type MilkBookDay = {
+  day: string;
+  made: MilkDay | null;
+  /** Litres and money of the milk sold; `none` = no milking given. */
+  litres: { morning: number | null; evening: number | null; none: number | null; total: number };
+  value: { morning: number | null; evening: number | null; none: number | null; total: number };
+  received: number;
+  due: number;
+  /** Older dues buyers paid that day. */
+  collected: number;
+};
+
+/** The milk account: made, sold and paid, one line per day. */
+export function milkBook(milk: MilkIn[], sales: MilkSale[], payments: { pay_date: string; amount: number }[]): MilkBookDay[] {
+  const made = new Map(milkByDay(milk).map((d) => [d.day, d]));
+  const days = [...new Set([...made.keys(), ...sales.map((s) => s.sale_date), ...payments.map((p) => p.pay_date)])].sort();
+  const empty = () => ({ morning: null as number | null, evening: null as number | null, none: null as number | null, total: 0 });
+  const out = new Map(days.map((day): [string, MilkBookDay] => [day, { day, made: made.get(day) ?? null, litres: empty(), value: empty(), received: 0, due: 0, collected: 0 }]));
+  for (const s of sales) {
+    const d = out.get(s.sale_date)!;
+    const key = s.session === "morning" || s.session === "evening" ? s.session : "none";
+    const [litres, amount, paid] = [milkLitres(Number(s.quantity), s.unit), Number(s.amount), Number(s.paid_amount)];
+    d.litres[key] = plus(d.litres[key], litres);
+    d.litres.total = plus(d.litres.total, litres);
+    d.value[key] = plus(d.value[key], amount);
+    d.value.total = plus(d.value.total, amount);
+    d.received = plus(d.received, paid);
+    d.due = plus(d.due, amount - paid);
+  }
+  for (const p of payments) {
+    const d = out.get(p.pay_date)!;
+    d.collected = plus(d.collected, Number(p.amount));
+  }
+  return [...out.values()];
+}
+
+/** Milk sold and its value on an average day with milk or a sale. Today is left out until its evening milk is in. */
+export function milkSaleAverage(book: MilkBookDay[], today: string) {
+  const days = book.filter((d) => d.made || d.litres.total > 0);
+  const whole = days.filter((d) => d.day !== today || (d.made?.evening ?? null) !== null);
+  const list = whole.length ? whole : days;
+  if (list.length === 0) return null;
+  const avg = (pick: (d: MilkBookDay) => number) => r2(list.reduce((s, d) => s + pick(d), 0) / list.length);
+  return { litres: avg((d) => d.litres.total), value: avg((d) => d.value.total) };
+}
+
+export type MilkMonth = { month: string; litres: number; value: number; cash: number; due: number; collected: number; received: number; /** Owed at the month's end, all earlier months included. */ balance: number };
+
+/**
+ * A year of milk sales, one line per month up to the current one, with what was
+ * owed when it began. Payments aren't tied to a product, so those of buyers who
+ * never bought milk are left out.
+ */
+export function milkYear(sales: (MilkSale & { buyer_id: string | null })[], payments: { buyer_id: string; pay_date: string; amount: number }[], year: string, today: string) {
+  const buyers = new Set(sales.map((s) => s.buyer_id));
+  const paid = payments.filter((p) => buyers.has(p.buyer_id));
+  const first = `${year}-01-01`;
+  const opening = r2(
+    sales.filter((s) => s.sale_date < first).reduce((n, s) => n + Number(s.amount) - Number(s.paid_amount), 0) -
+      paid.filter((p) => p.pay_date < first).reduce((n, p) => n + Number(p.amount), 0),
+  );
+  let balance = opening;
+  const months: MilkMonth[] = [];
+  for (let i = 1; i <= 12; i++) {
+    const month = `${year}-${String(i).padStart(2, "0")}`;
+    if (month > today.slice(0, 7)) break;
+    const sold = sales.filter((s) => s.sale_date.startsWith(month));
+    const sum = (pick: (s: MilkSale) => number) => r2(sold.reduce((n, s) => n + pick(s), 0));
+    const value = sum((s) => Number(s.amount));
+    const cash = sum((s) => Number(s.paid_amount));
+    const collected = r2(paid.filter((p) => p.pay_date.startsWith(month)).reduce((n, p) => n + Number(p.amount), 0));
+    balance = r2(balance + value - cash - collected);
+    months.push({ month, litres: sum((s) => milkLitres(Number(s.quantity), s.unit)), value, cash, due: r2(value - cash), collected, received: r2(cash + collected), balance });
+  }
+  return { opening, months, closing: balance };
 }

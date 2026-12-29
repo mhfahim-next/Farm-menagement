@@ -104,6 +104,8 @@ export async function addSale(_: ActionState, formData: FormData): Promise<Actio
   else if (moduleRaw && isModule(moduleRaw) && moduleAllowed(farm, moduleRaw)) section = moduleRaw;
   else section = PRODUCT_DEFAULTS[product].module;
 
+  const session = str(formData, "session");
+  if (product === "milk" && !session) return { error: t("sales.errSession") };
   const { error } = await supabase.from("sales").insert({
     farm_id: farm.id,
     buyer_id: buyerId,
@@ -116,6 +118,7 @@ export async function addSale(_: ActionState, formData: FormData): Promise<Actio
     amount,
     paid_amount: paid,
     ...accountOf(formData),
+    ...(product === "milk" && (session === "morning" || session === "evening") ? { session } : {}),
     fat_percent: product === "milk" ? num(formData, "fat_percent") : null,
     snf_percent: product === "milk" ? num(formData, "snf_percent") : null,
     cattle_id: cattleId,

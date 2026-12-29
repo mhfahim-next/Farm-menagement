@@ -548,5 +548,18 @@ begin
   if not v_ok then raise exception 'a non-member could invite to a farm'; end if;
 end $$;
 reset role;
+
+-- A milk sale can say morning or evening; nothing else can.
+do $$
+declare v_ok boolean := false; v_farm uuid := (select id from public.farms limit 1);
+begin
+  if not exists (select 1 from pg_constraint where conname = 'sales_session_check') then raise exception 'sales.session is unchecked'; end if;
+  begin
+    insert into public.sales (farm_id, sale_date, product, module, quantity, unit, unit_price, amount, paid_amount, session)
+    values (v_farm, current_date, 'manure', 'general', 1, 'kg', 1, 1, 1, 'morning');
+  exception when check_violation then v_ok := true;
+  end;
+  if not v_ok then raise exception 'a sale of something else took a milking session'; end if;
+end $$;
 rollback;
 \echo 'database checks passed'

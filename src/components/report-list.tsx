@@ -3,12 +3,12 @@
 import { useState } from "react";
 import { DateInput } from "./date-input";
 import { useI18n } from "./i18n-provider";
-import { buttonClass, Card, Field } from "./ui";
+import { Badge, buttonClass, Card, Field, Select } from "./ui";
 import type { Range } from "@/lib/report-sums";
 
-export type ReportCard = { kind: string; title: string; description: string; /** Dates it uses: a range, a month, or none (as of today). */ uses: "range" | "month" | "none" };
+export type ReportCard = { kind: string; title: string; description: string; /** Dates it uses: a range, a month, a year, or none (as of today). */ uses: "range" | "month" | "year" | "none"; isNew: boolean };
 export type ReportGroup = { key: string; title: string; reports: ReportCard[] };
-const PRESETS = ["last30", "thisMonth", "lastMonth", "thisYear"] as const;
+const PRESETS = ["today", "yesterday", "last30", "thisMonth", "lastMonth", "thisYear"] as const;
 
 /** Every report in its group; the dates are chosen once, at the top, for all of them. */
 export function ReportList({ groups, presets, today, canDownload }: { groups: ReportGroup[]; presets: Record<(typeof PRESETS)[number], Range>; today: string; canDownload: boolean }) {
@@ -16,6 +16,9 @@ export function ReportList({ groups, presets, today, canDownload }: { groups: Re
   const [range, setRange] = useState<Range>(presets.last30);
   const last = range.to && range.to <= today ? range.to : today;
   const month = last.slice(0, 7);
+  const thisYear = Number(today.slice(0, 4));
+  const year = Number(last.slice(0, 4));
+  const years = [...new Set([year, ...Array.from({ length: 5 }, (_, i) => thisYear - i)])].sort((a, b) => b - a);
   const same = (r: Range) => r.from === range.from && r.to === range.to;
   const lock = canDownload ? "⬇ " : "🔒 ";
 
@@ -59,15 +62,26 @@ export function ReportList({ groups, presets, today, canDownload }: { groups: Re
           <h2 className="mb-3 text-lg font-bold text-stone-900">{g.title}</h2>
           <div className="grid gap-5 md:grid-cols-2">
             {g.reports.map((r) => (
-              <Card key={r.kind} title={r.title} description={r.description} className={canDownload ? "" : "opacity-60"}>
+              <Card key={r.kind} title={r.isNew ? <>{r.title} <Badge tone="green">{t("changelog.type.new")}</Badge></> : r.title} description={r.description} className={canDownload ? "" : "opacity-60"}>
                 <form action="/dashboard/reports/export" method="get" data-download className="grid gap-3">
                   <input type="hidden" name="kind" value={r.kind} />
                   {r.uses === "range" && range.from && <input type="hidden" name="from" value={range.from} />}
                   {r.uses === "range" && range.to && <input type="hidden" name="to" value={range.to} />}
                   {r.uses === "month" && <input type="hidden" name="month" value={month} />}
+                  {r.uses === "year" ? (
+                    // Its own year; choosing other dates above moves it along.
+                    <Select key={year} name="year" defaultValue={String(year)} disabled={!canDownload} aria-label={t("reports.whichYear")} data-testid="report-year" options={years.map((y) => ({ value: String(y), label: t("reports.yearName", { year: y }) }))} />
+                  ) : (
                   <p className="text-sm font-medium text-stone-600" data-testid={`dates-${r.kind}`}>
-                    {r.uses === "none" ? t("reports.asOfToday") : r.uses === "month" ? f.month(month) : range.from && range.to ? `${f.date(range.from)} – ${f.date(range.to)}` : ""}
+                    {r.uses === "none" ? t("reports.asOfToday") : r.uses === "month" ? f.month(month) : range.from && range.to ? (range.from === range.to ? f.date(range.from) : `${f.date(range.from)} – ${f.date(range.to)}`) : ""}
                   </p>
+                  )}
+                  {r.kind === "milkbook" && (
+                    <label className="flex items-center gap-2 text-sm">
+                      <input type="checkbox" name="split" value="1" defaultChecked disabled={!canDownload} data-testid="split-sales" className="size-4 accent-emerald-700" />
+                      {t("reports.splitSales")}
+                    </label>
+                  )}
                   {r.kind === "milk" && (
                     <label className="flex items-center gap-2 text-sm">
                       <input type="checkbox" name="fat" value="1" disabled={!canDownload} className="size-4 accent-emerald-700" />

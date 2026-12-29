@@ -93,7 +93,7 @@ export function Card({
   children,
   className,
 }: {
-  title?: string;
+  title?: ReactNode;
   description?: string;
   action?: ReactNode;
   children: ReactNode;

@@ -7,7 +7,7 @@ import { milkByCow, moneyByDay, periodOf, salesByDay, salesTotals, type MilkRow 
 import { today } from "@/lib/format";
 import { getI18n } from "@/lib/i18n/server";
 import type { LedgerRow, LedgerSource } from "@/lib/finance";
-import { isSummary, summaryReport, SUMMARY_KINDS, type RowLook } from "@/lib/summary-reports";
+import { isSummary, summaryReport, SUMMARY_KINDS, type RowLook, type SummaryReport } from "@/lib/summary-reports";
 import type { Payment, Sale } from "@/lib/trade";
 
 export const KINDS = [...SUMMARY_KINDS, "cattle", "milk", "weights", "health", "breeding", "flocks", "sales", "stock", "finance", "sales-day", "sales-month", "finance-day", "finance-month", "cashbook-month"] as const;
@@ -46,6 +46,8 @@ export type ReportTable = {
   looks: Map<number, RowLook>;
   /** Figures shown above the table. */
   tiles: [string, string][] | null;
+  bands: (string | null)[] | null;
+  footer: SummaryReport["footer"] | null;
   /** The first column is a date shared by several lines. */
   byDate: boolean;
   /** Income and expense, for the income & expense report. */
@@ -76,6 +78,8 @@ export async function reportTable({ supabase, farm }: Pick<FarmContext, "supabas
       totals: totalsOf(s.rows, s.sums ?? []),
       looks: s.looks ?? new Map(),
       tiles: s.tiles ?? [],
+      bands: s.bands ?? null,
+      footer: s.rows.length ? (s.footer ?? null) : null,
       byDate: s.byDate ?? false,
       incomeExpense: null,
       from: s.from ?? null,
@@ -236,6 +240,8 @@ export async function reportTable({ supabase, farm }: Pick<FarmContext, "supabas
     totals: totalsOf(rows, sums),
     looks: new Map(),
     tiles: null,
+    bands: null,
+    footer: null,
     byDate: dated,
     incomeExpense,
     from: dated ? from : null,
