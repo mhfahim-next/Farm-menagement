@@ -104,19 +104,22 @@ export function LineChart({
         <span>{points[0]?.label}</span>
         <span>{points.at(-1)?.label}</span>
       </div>
-      <table className="sr-only">
-        <caption>{title}</caption>
-        <tbody>
-          {points.map((p) => (
-            <tr key={p.key}>
-              <th scope="row">{p.label}</th>
-              <td>
-                {nf.format(p.value)} {unit}
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
+      {/* In a box of its own: a table can't be squeezed to one pixel, and would stretch the page unseen. */}
+      <div className="sr-only">
+        <table>
+          <caption>{title}</caption>
+          <tbody>
+            {points.map((p) => (
+              <tr key={p.key}>
+                <th scope="row">{p.label}</th>
+                <td>
+                  {nf.format(p.value)} {unit}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
     </figure>
   );
 }

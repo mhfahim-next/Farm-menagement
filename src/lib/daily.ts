@@ -1,6 +1,7 @@
 // The sales and income/expense pages, one day or one month at a time. Pure helpers.
 import type { MonthSummary } from "./profit.ts";
 import { addMonths, monthBounds } from "./bill.ts";
+import { milkLitres } from "./milk-stock.ts";
 
 export type Period = { mode: "day" | "month"; value: string; from: string; to: string; prev: string; next: string | null };
 
@@ -38,7 +39,7 @@ export function salesTotals(sales: SaleLike[], payments: PaymentLike[]): SalesTo
     s.sold += amount;
     s.received += paid;
     s.owed += Math.max(0, amount - paid);
-    if (x.product === "milk" && x.unit === "litre") s.litres += Number(x.quantity);
+    if (x.product === "milk") s.litres += milkLitres(Number(x.quantity), x.unit);
     if (x.product === "eggs") s.eggs += Number(x.quantity) * (EGGS[x.unit] ?? 0);
   }
   for (const p of payments) s.received += Number(p.amount);
@@ -81,13 +82,14 @@ export function daySummary(day: MonthSummary, last30: MonthSummary[]): MonthSumm
   return out;
 }
 
-export type MilkRow = { record_date: string; cattle_id: string; session: string; quantity_liters: number; fat_percent: number | null; notes: string | null };
-export type MilkDay = { day: string; cow: string; morning: number | null; evening: number | null; other: number | null; total: number; fat: number | null; notes: string };
+export type MilkRow = { record_date: string; cattle_id: string | null; session: string; quantity_liters: number; fat_percent: number | null; notes: string | null };
+export type MilkDay = { day: string; /** Null: the rest of the herd, written as one number. */ cow: string | null; morning: number | null; evening: number | null; other: number | null; total: number; fat: number | null; notes: string };
 
 /** One line per cow per day: morning and evening side by side. Fat is the average, weighed by litres. */
 export function milkByCow(rows: MilkRow[]): MilkDay[] {
   const out = new Map<string, MilkDay & { fatSum: number; fatLitres: number }>();
   for (const r of rows) {
+    if (r.cattle_id === null && Number(r.quantity_liters) === 0) continue; // every litre is on a cow's own line
     const key = `${r.record_date}|${r.cattle_id}`;
     const d = out.get(key) ?? { day: r.record_date, cow: r.cattle_id, morning: null, evening: null, other: null, total: 0, fat: null, notes: "", fatSum: 0, fatLitres: 0 };
     const litres = Number(r.quantity_liters);

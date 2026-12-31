@@ -48,3 +48,10 @@ export async function cashSheet({ supabase, farm }: Ctx, from: string, to: strin
   if (error) throw new Error(error.message);
   return ((data ?? []) as SheetDay[]).map((r) => Object.fromEntries(Object.entries(r).map(([k, v]) => [k, k === "day" ? v : Number(v)])) as SheetDay);
 }
+
+/** Cash put in the bank or taken out of it from `from` to `to`: it only changed place. */
+export async function movedBetween({ supabase, farm }: Ctx, from: string, to: string): Promise<number> {
+  const { data, error } = await supabase.from("cash_entries").select("amount").eq("farm_id", farm.id).in("kind", ["deposit", "withdraw"]).gte("entry_date", from).lte("entry_date", to);
+  if (error) throw new Error(error.message);
+  return (data ?? []).reduce((n, r) => n + Number(r.amount), 0);
+}

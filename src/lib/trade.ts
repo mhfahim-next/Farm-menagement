@@ -31,6 +31,8 @@ export type StockItem = {
   purchased: number;
   avg_cost: number | null;
   used_30d: number;
+  /** Days that use covers, when the item came into use less than 30 days ago (see withUsedDays). */
+  used_days?: number;
   last_purchase: string | null;
 };
 
@@ -124,9 +126,9 @@ export function eggCount(quantity: number, unit: SaleUnit) {
   return per ? quantity * per : null;
 }
 
-/** Days of stock left at the last 30 days' rate of use (null when nothing was used). */
-export function daysLeft(item: Pick<StockItem, "on_hand" | "used_30d">) {
-  const perDay = Number(item.used_30d) / 30;
+/** Days of stock left at the last 30 days' rate of use, or since it came into use (null when nothing was used). */
+export function daysLeft(item: Pick<StockItem, "on_hand" | "used_30d" | "used_days">) {
+  const perDay = Number(item.used_30d) / (item.used_days ?? 30);
   if (perDay <= 0) return null;
   return Math.max(0, Math.floor(Number(item.on_hand) / perDay));
 }

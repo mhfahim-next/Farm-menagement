@@ -31,6 +31,9 @@ import { video } from "./video";
 import { feed } from "./feed";
 import { leads } from "./leads";
 import { activity } from "./activity";
+import { money } from "./money";
+import { widgets } from "./widgets";
+import { adminusage } from "./adminusage";
 
 // Typed against the English keys: a missing Bangla string is a compile error.
 export const bn: Record<keyof EnMessages, string> = {
@@ -42,5 +45,5 @@ export const bn: Record<keyof EnMessages, string> = {
   ...account,
   ...plans,
   ...team,
-  ...adminplans, ...blog, ...ai, ...farmops, ...community, ...trade, ...changelog, ...offline, ...importing, ...printing, ...analyticsplus, ...payments, ...livestock, ...reminders, ...animalprofit, ...tools, ...toolsadmin, ...deleteaccount, ...vetguide, ...promos, ...video, ...feed, ...leads, ...activity,
+  ...adminplans, ...blog, ...ai, ...farmops, ...community, ...trade, ...changelog, ...offline, ...importing, ...printing, ...analyticsplus, ...payments, ...livestock, ...reminders, ...animalprofit, ...tools, ...toolsadmin, ...deleteaccount, ...vetguide, ...promos, ...video, ...feed, ...leads, ...activity, ...money, ...widgets, ...adminusage,
 };

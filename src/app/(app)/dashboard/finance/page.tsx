@@ -1,12 +1,14 @@
 import type { Metadata } from "next";
 import Link from "@/components/local-link";
+import { ActionTiles, type ActionTile } from "@/components/action-tiles";
 import { ClickRow } from "@/components/click-row";
-import { CashSection } from "@/components/cash-section";
+import { CashDetails, loadCash, MoneyNow } from "@/components/cash-section";
+import { Fold } from "@/components/fold";
 import { PeriodBar } from "@/components/period-bar";
-import { Badge, ButtonLink, Card, EmptyState, PageHeader, StatCard, Table, Td } from "@/components/ui";
-import { requireRole, READERS } from "@/lib/auth";
+import { Badge, Card, EmptyState, PageHeader, Table, Td } from "@/components/ui";
+import { requireRole, READERS, STAFF } from "@/lib/auth";
 import { moneyByDay, periodOf } from "@/lib/daily";
-import { ledgerHref, ledgerTotals, type LedgerRow, type LedgerView } from "@/lib/finance";
+import { ledgerHref, ledgerTotals, onCredit, type LedgerRow, type LedgerView } from "@/lib/finance";
 import { today } from "@/lib/format";
 import { farmModules } from "@/lib/modules";
 import { getI18n } from "@/lib/i18n/server";
@@ -36,9 +38,27 @@ export default async function FinancePage({ searchParams }: PageProps<"/dashboar
     .lte("txn_date", period.to)
     .order("txn_date", { ascending: false });
   if (view !== "all") query = query.eq("module", view);
-  const { data, error } = await query;
-  if (error) throw new Error(error.message);
+  // Sold or bought on credit counts as income or expense, but no money changed hands yet.
+  let sales = supabase.from("sales").select("amount, paid_amount").eq("farm_id", farm.id).gte("sale_date", period.from).lte("sale_date", period.to);
+  if (view !== "all") sales = sales.eq("module", view);
+  const bought = supabase
+    .from("inventory_moves")
+    .select("total_cost, paid_amount")
+    .eq("farm_id", farm.id)
+    .eq("move_type", "purchase")
+    .gte("move_date", period.from)
+    .lte("move_date", period.to);
+  const [{ data, error }, { data: saleRows, error: saleError }, { data: boughtRows, error: boughtError }, cash] = await Promise.all([
+    query,
+    sales,
+    view === "all" ? bought : { data: [], error: null },
+    loadCash(ctx, period),
+  ]);
+  const failed = error ?? saleError ?? boughtError;
+  if (failed) throw new Error(failed.message);
   const rows = (data ?? []) as LedgerRow[];
+  const soldOnCredit = onCredit((saleRows ?? []).map((s) => ({ total: s.amount, paid: s.paid_amount })));
+  const boughtOnCredit = onCredit((boughtRows ?? []).map((m) => ({ total: m.total_cost, paid: m.paid_amount })));
 
   const { income, expense, byCategory } = ledgerTotals(rows);
   const money = (n: number) => f.money(n, farm.currency);
@@ -65,49 +85,91 @@ export default async function FinancePage({ searchParams }: PageProps<"/dashboar
     ...sections.map((m) => ({ v: m, label: m === "dairy" ? t("finance.viewCow") : m === "layer" ? t("finance.viewLayer") : o("txn_module", m) })),
   ];
 
+  const actions: ActionTile[] = [
+    { href: "/dashboard/finance/new", icon: "➖", label: t("money.addExpense"), tone: "red" },
+    { href: "/dashboard/sales/new", icon: "🧾", label: t("money.addSale"), tone: "green" },
+    { href: "/dashboard/sales/payment", icon: "💵", label: t("money.gotDue"), tone: "green" },
+    { href: "/dashboard/finance/other", icon: "⋯", label: t("money.other"), tone: "plain" },
+  ];
+  const line = "flex justify-between gap-3 py-1.5";
+  const profit = income - expense;
+
   return (
     <>
       <div className="print:hidden">
-        <PageHeader
-          title={t("finance.title")}
-          description={t("finance.desc")}
-          action={<ButtonLink href="/dashboard/finance/new">+ {t("finance.addTitle")}</ButtonLink>}
-        />
+        <PageHeader title={t("finance.title")} description={t("finance.desc")} />
       </div>
-
-      {both && (
-        <div className="mb-4 print:hidden">
-          <div role="tablist" aria-label={t("finance.viewLabel")} className="inline-flex flex-wrap rounded-lg border border-stone-300 p-0.5 text-sm">
-            {tabs.map((x) => (
-              <Link
-                key={x.v}
-                href={qs(x.v)}
-                role="tab"
-                aria-selected={view === x.v}
-                className={`rounded-md px-3 py-1.5 font-medium ${view === x.v ? "bg-emerald-700 text-white" : "text-stone-600 hover:bg-stone-100"}`}
-              >
-                {x.label}
-              </Link>
-            ))}
-          </div>
-        </div>
-      )}
+      {STAFF.includes(role) && <ActionTiles label={t("money.actions")} tiles={actions} testId="money-actions" />}
       <PeriodBar path="/dashboard/finance" period={period} extra={view === "all" ? undefined : { view }} kind="finance" role={role} farmName={farm.name} title={both ? `${t("finance.title")} (${tabs.find((x) => x.v === view)?.label})` : t("finance.title")} />
 
-      <div className="grid gap-4 sm:grid-cols-3 print:grid-cols-3">
-        <StatCard label={t("finance.income")} value={money(income)} tone="good" />
-        <StatCard label={t("finance.expenses")} value={money(expense)} tone="bad" />
-        <StatCard label={t("finance.profit")} value={money(income - expense)} tone={income >= expense ? "good" : "bad"} />
+      <div className="grid items-start gap-4 lg:grid-cols-2 print:grid-cols-2">
+        {/* The money in hand is one sum for the whole farm, whichever part is chosen. */}
+        <MoneyNow ctx={ctx} period={period} cash={cash} />
+
+        <Card title={t(period.mode === "day" ? "money.profitDay" : "money.profitMonth")}>
+          {both && (
+            <div className="mb-3 print:hidden">
+              <div role="tablist" aria-label={t("finance.viewLabel")} className="inline-flex flex-wrap rounded-lg border border-stone-300 p-0.5 text-sm">
+                {tabs.map((x) => (
+                  <Link
+                    key={x.v}
+                    href={qs(x.v)}
+                    scroll={false}
+                    role="tab"
+                    aria-selected={view === x.v}
+                    className={`rounded-md px-3 py-1.5 font-medium ${view === x.v ? "bg-emerald-700 text-white" : "text-stone-600 hover:bg-stone-100"}`}
+                  >
+                    {x.label}
+                  </Link>
+                ))}
+              </div>
+            </div>
+          )}
+          <dl className="divide-y divide-stone-100 tabular-nums" data-testid="finance-totals">
+            <div className={line}>
+              <dt className="text-stone-700">
+                {t("money.income")}
+                {soldOnCredit > 0 && <span className="block text-sm text-amber-800" data-testid="sold-on-credit">{t("money.ofWhichCredit", { amount: money(soldOnCredit) })}</span>}
+              </dt>
+              <dd className="font-medium text-emerald-700">{money(income)}</dd>
+            </div>
+            <div className={line}>
+              <dt className="text-stone-700">
+                {t("finance.expenses")}
+                {boughtOnCredit > 0 && <span className="block text-sm text-amber-800">{t("money.ofWhichBought", { amount: money(boughtOnCredit) })}</span>}
+              </dt>
+              <dd className="font-medium text-red-600">− {money(expense)}</dd>
+            </div>
+            <div className={`${line} text-lg font-bold`}>
+              <dt>{t(profit >= 0 ? "finance.profit" : "money.loss")}</dt>
+              <dd className={profit >= 0 ? "text-emerald-700" : "text-red-600"} data-testid="finance-profit">{money(Math.abs(profit))}</dd>
+            </div>
+          </dl>
+          <p className="mt-2 text-sm text-stone-500">{t("money.creditNote")}</p>
+          {view !== "all" && <p className="mt-2 text-sm text-stone-500">{t("finance.viewNote")}</p>}
+        </Card>
       </div>
 
-      {view !== "all" && <p className="mt-3 text-xs text-stone-500">{t("finance.viewNote")}</p>}
-
-      {/* The money in hand is one sum for the whole farm. */}
-      {view === "all" && <CashSection ctx={ctx} period={period} />}
-
-      <div className="mt-6 grid gap-6 xl:grid-cols-[1fr_320px]">
+      <div className="mt-4 grid gap-3">
+        <Fold title={t("finance.breakdownTitle")} hint={t(period.mode === "day" ? "finance.breakdownDay" : "finance.breakdownDesc")} testId="fold-categories">
+          {byCategory.length === 0 ? (
+            <EmptyState title={t(period.mode === "day" ? "finance.noDay" : "finance.txnEmpty")} />
+          ) : (
+            <ul className="divide-y divide-stone-100 text-sm">
+              {byCategory.map((c) => (
+                <li key={`${c.txn_type}-${c.category}`} className="flex items-center justify-between gap-3 py-2">
+                  <span className="min-w-0 truncate text-stone-700">{o("finance_category", c.category)}</span>
+                  <span className={`shrink-0 font-medium tabular-nums ${c.txn_type === "income" ? "text-emerald-700" : "text-red-600"}`}>
+                    {c.txn_type === "income" ? "+" : "−"}
+                    {money(c.total)}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </Fold>
         {period.mode === "month" ? (
-          <Card title={t("sales.daysTitle")} description={t("period.openDay")}>
+          <Fold title={t("sales.daysTitle")} hint={t("period.openDay")} testId="fold-list">
             {days.length === 0 ? (
               <EmptyState title={t("finance.txnEmpty")} />
             ) : (
@@ -125,9 +187,9 @@ export default async function FinancePage({ searchParams }: PageProps<"/dashboar
                 {totalRow(0)}
               </Table>
             )}
-          </Card>
+          </Fold>
         ) : (
-          <Card title={t("finance.txnTitle")} description={t("finance.txnDesc")}>
+          <Fold title={`${t("finance.txnTitle")} (${f.number(rows.length)})`} hint={t("finance.txnDesc")} testId="fold-list">
             {rows.length === 0 ? (
               <EmptyState title={t("finance.noDay")} />
             ) : (
@@ -168,26 +230,9 @@ export default async function FinancePage({ searchParams }: PageProps<"/dashboar
                 {totalRow(2)}
               </Table>
             )}
-          </Card>
+          </Fold>
         )}
-
-        <Card title={t("finance.breakdownTitle")} description={t(period.mode === "day" ? "finance.breakdownDay" : "finance.breakdownDesc")}>
-          {byCategory.length === 0 ? (
-            <EmptyState title={t(period.mode === "day" ? "finance.noDay" : "finance.txnEmpty")} />
-          ) : (
-            <ul className="divide-y divide-stone-100 text-sm">
-              {byCategory.map((c) => (
-                <li key={`${c.txn_type}-${c.category}`} className="flex items-center justify-between gap-3 py-2">
-                  <span className="min-w-0 truncate text-stone-700">{o("finance_category", c.category)}</span>
-                  <span className={`shrink-0 font-medium tabular-nums ${c.txn_type === "income" ? "text-emerald-700" : "text-red-600"}`}>
-                    {c.txn_type === "income" ? "+" : "−"}
-                    {money(c.total)}
-                  </span>
-                </li>
-              ))}
-            </ul>
-          )}
-        </Card>
+        <CashDetails ctx={ctx} period={period} cash={cash} />
       </div>
     </>
   );

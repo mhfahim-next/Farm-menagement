@@ -16,7 +16,8 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 /** Money in hand: owner's money in or out, counting it, and the starting amount. */
-export default async function CashPage() {
+export default async function CashPage({ searchParams }: PageProps<"/dashboard/finance/cash">) {
+  const { kind } = await searchParams;
   const ctx = await requireRole(STAFF);
   const { farm, role } = ctx;
   const { t, f } = await getI18n();
@@ -35,7 +36,7 @@ export default async function CashPage() {
             <Card title={t("cash.moveTitle")} description={t("cash.moveDesc")}>
               <ActionForm action={addCashMove} submitLabel={t("common.save")} successHref="/dashboard/finance" successDay="entry_date">
                 <Field label={t("cash.what")}>
-                  <Select name="kind" options={[{ value: "take", label: t("cash.take") }, { value: "put", label: t("cash.put") }, { value: "deposit", label: t("cash.deposit") }, { value: "withdraw", label: t("cash.withdraw") }]} />
+                  <Select name="kind" defaultValue={kind === "deposit" ? "deposit" : "take"} options={[{ value: "take", label: t("cash.take") }, { value: "put", label: t("cash.put") }, { value: "deposit", label: t("cash.deposit") }, { value: "withdraw", label: t("cash.withdraw") }]} />
                 </Field>
                 <AccountField label={t("cash.accountOwner")} />
                 <div className="grid grid-cols-2 gap-3">
@@ -51,6 +52,7 @@ export default async function CashPage() {
                 </Field>
               </ActionForm>
             </Card>
+            <div id="count" className="scroll-mt-20">
             <Card title={t("cash.countTitle")} description={t("cash.countDesc")}>
               <p className="mb-4 rounded-lg bg-stone-50 px-3 py-2 text-sm" data-testid="cash-now">
                 {t("cash.bookNow")}: {t("cash.accountName.cash")} <span className="font-semibold tabular-nums">{f.money(cashNow ?? 0, farm.currency)}</span> · {t("cash.accountName.bank")}{" "}
@@ -66,6 +68,7 @@ export default async function CashPage() {
                 </Field>
               </ActionForm>
             </Card>
+            </div>
           </>
         )}
         {manager ? (

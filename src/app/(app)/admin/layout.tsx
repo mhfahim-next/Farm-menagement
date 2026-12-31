@@ -38,6 +38,7 @@ export default async function AdminLayout({ children }: LayoutProps<"/admin">) {
     { href: "/admin/ai", label: t("nav.adminAi"), icon: "ai" },
     { href: "/admin/options", label: t("nav.adminOptions"), icon: "options" },
     { href: "/admin/tools", label: t("nav.adminTools"), icon: "tools" },
+    { href: "/admin/usage", label: t("nav.adminUsage"), icon: "usage" },
     { href: "/admin/audit", label: t("nav.adminAudit"), icon: "audit" },
     { href: "/admin/settings", label: t("nav.adminSettings"), icon: "announcement" },
     { href: "/dashboard", label: t("menu.backToApp"), icon: "back" },

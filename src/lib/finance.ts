@@ -1,5 +1,5 @@
 // Helpers for the unified money ledger (the finance_ledger view).
-import type { Module } from "./modules";
+import { breedsAnimals, keepsAnimals, keepsPoultry, type FarmKinds, type Module } from "./modules.ts";
 
 export type LedgerSource = "manual" | "health" | "breeding" | "flock_health" | "salary" | "inventory" | "sale";
 export type LedgerView = "all" | Module;
@@ -19,7 +19,7 @@ export type LedgerRow = {
   unit_price: number | null;
 };
 
-/** Where a row came from, so the user can open and fix it there. Manual rows stay here. */
+/** Where a row came from, so the user can open and fix it there. */
 export function ledgerHref(row: Pick<LedgerRow, "source" | "source_id" | "ref_id">): string | null {
   switch (row.source) {
     case "health":
@@ -34,6 +34,8 @@ export function ledgerHref(row: Pick<LedgerRow, "source" | "source_id" | "ref_id
       return row.ref_id ? `/dashboard/inventory/${row.ref_id}` : null;
     case "sale":
       return row.ref_id ? `/dashboard/sales/buyers/${row.ref_id}` : "/dashboard/sales";
+    case "manual":
+      return `/dashboard/finance/${row.source_id}/edit`;
     default:
       return null;
   }
@@ -57,3 +59,103 @@ export function ledgerTotals(rows: Pick<LedgerRow, "txn_type" | "category" | "am
   );
   return { income, expense, byCategory };
 }
+
+const cents = (n: number) => Math.round(n * 100) / 100;
+
+type FlowDay = Record<"cash_open" | "cash_in" | "cash_out" | "cash_close" | "bank_open" | "bank_in" | "bank_out" | "bank_close", number>;
+
+/**
+ * Cash and bank as one pile of money. Cash put in the bank (or taken out of it) leaves one
+ * and enters the other, so it is neither money that came in nor money that went out.
+ */
+export function moneyFlow(days: FlowDay[], movedBetween: number) {
+  if (days.length === 0) return null;
+  const sum = (a: "cash_in" | "cash_out" | "bank_in" | "bank_out") => days.reduce((n, d) => n + d[a], 0);
+  const last = days[days.length - 1];
+  return {
+    open: cents(days[0].cash_open + days[0].bank_open),
+    came: cents(sum("cash_in") + sum("bank_in") - movedBetween),
+    went: cents(sum("cash_out") + sum("bank_out") - movedBetween),
+    close: cents(last.cash_close + last.bank_close),
+  };
+}
+
+/** The part of sales (or purchases) that was not paid on the spot. */
+export const onCredit = (rows: { total: number | null; paid: number | null }[]) =>
+  cents(rows.reduce((s, r) => s + Math.max(0, Number(r.total ?? 0) - Number(r.paid ?? r.total ?? 0)), 0));
+
+const ICONS: Record<string, string> = {
+  Feed: "🌾",
+  "Medicine & vet": "💊",
+  "Breeding & AI": "🧬",
+  Labour: "👷",
+  "Electricity & water": "⚡",
+  "Animal purchase": "🐄",
+  "Chicks / pullets": "🐥",
+  Equipment: "🔧",
+  Transport: "🚚",
+  Rent: "🏠",
+  "Milk sales": "🥛",
+  "Egg sales": "🥚",
+  "Animal sales": "🐄",
+  "Manure sales": "🌱",
+};
+
+export type EntryType = "income" | "expense";
+export type EntryChoice = { value: string; label: string; icon: string };
+/** A category with a page of its own, where writing it also keeps the stock, wages or records right. */
+export type EntryGuide = EntryChoice & { href: string };
+export type EntryChoices = { direct: EntryChoice[]; guided: EntryGuide[] };
+
+/** The page a category is better written on, for this farm and role. */
+export function guideHref(category: string, farm: FarmKinds, manager: boolean): string | null {
+  switch (category) {
+    case "Feed":
+      return "/dashboard/inventory/move?type=purchase";
+    case "Labour":
+      return manager ? "/dashboard/staff" : null;
+    case "Medicine & vet":
+      return keepsAnimals(farm) ? "/dashboard/health/new" : keepsPoultry(farm) ? "/dashboard/flock-health/new" : null;
+    case "Breeding & AI":
+      return "/dashboard/breeding/new";
+    case "Milk sales":
+      return "/dashboard/sales/new?product=milk";
+    case "Egg sales":
+      return "/dashboard/sales/new?product=eggs";
+    case "Animal sales":
+      return "/dashboard/sales/new?product=animal";
+    default:
+      return null;
+  }
+}
+
+const fitsFarm = (category: string, farm: FarmKinds) =>
+  category === "Breeding & AI" ? breedsAnimals(farm)
+  : category === "Milk sales" ? farm.has_dairy
+  : category === "Egg sales" ? farm.has_layer
+  : category === "Chicks / pullets" ? keepsPoultry(farm)
+  : category === "Animal purchase" ? keepsAnimals(farm)
+  : true;
+
+/** The categories of one type for the entry form. `keep` is the record's own category while editing. */
+export function entryChoices(
+  options: { value: string; label: string; meta: { txn_type?: EntryType } }[],
+  type: EntryType,
+  farm: FarmKinds,
+  manager: boolean,
+  keep?: string,
+): EntryChoices {
+  const out: EntryChoices = { direct: [], guided: [] };
+  for (const o of options) {
+    if ((o.meta.txn_type ?? "expense") !== type || (o.value !== keep && !fitsFarm(o.value, farm))) continue;
+    const choice = { value: o.value, label: o.label, icon: ICONS[o.value] ?? "📝" };
+    const href = guideHref(o.value, farm, manager);
+    if (href && o.value !== keep) out.guided.push({ ...choice, href });
+    else out.direct.push(choice);
+  }
+  return out;
+}
+
+/** The profit-per-litre page, named after what this farm produces. */
+export const profitTitleKey = (farm: FarmKinds) =>
+  farm.has_dairy && farm.has_layer ? "profit.titleBoth" as const : farm.has_dairy ? "profit.titleMilk" as const : farm.has_layer ? "profit.titleEggs" as const : "profit.title" as const;

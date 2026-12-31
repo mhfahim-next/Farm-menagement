@@ -12,6 +12,8 @@ export type MotherCandidate = {
 /** Most litres one cow can give in one milking, and the fat % range: the same limits as the database and the import. */
 export const MILK_MAX_LITRES = 100;
 export const MILK_MAX_FAT = 15;
+/** Most litres the whole herd can give in one milking: only there to catch extra digits. */
+export const MILK_MAX_HERD = 20000;
 
 /** "C-001 · Lali" */
 export function animalLabel(a: Pick<MotherCandidate, "tag_number" | "name">) {

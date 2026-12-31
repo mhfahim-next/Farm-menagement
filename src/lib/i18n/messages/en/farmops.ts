@@ -106,8 +106,7 @@ export const farmops = {
   "flockHealth.noneYet": "No health records yet.",
   "flockHealth.nextShort": "next {date}",
   // ---- Finance ledger ----
-  "finance.addDesc": "For money that is not already recorded elsewhere (sales, feed, rent…). Medicine, breeding and salary costs are added automatically.",
-  "finance.txnDesc": "Everything in one list. Tagged rows come from health, breeding, flock-health and salary records — tap one to edit it there.",
+  "finance.txnDesc": "Tap a line to correct it.",
   "finance.viewAll": "Whole farm",
   "finance.viewCow": "Cow farm",
   "finance.viewLayer": "Layer farm",
@@ -123,7 +122,6 @@ export const farmops = {
   "finance.quantity": "Quantity",
   "finance.rate": "Rate per unit ({cur})",
   "finance.calcHint": "Total = {qty} × {rate}",
-  "finance.manualHint": "Enter quantity and rate to calculate, or type the total.",
   "finance.badQtyRate": "Quantity must be above zero and rate cannot be negative.",
   "staff.absencesSaved": "Saved. {n} not present; everyone else is counted present.",
   "staff.allPresentSaved": "Saved. Everyone is present.",

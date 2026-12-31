@@ -561,5 +561,143 @@ begin
   end;
   if not v_ok then raise exception 'a sale of something else took a milking session'; end if;
 end $$;
+
+-- Everyone arranges only their own overview, and only on a farm they belong to.
+do $$
+declare v_farm uuid; v_user uuid; v_seen integer; v_ok boolean := false;
+begin
+  select farm_id, user_id into v_farm, v_user from public.farm_members limit 1;
+  insert into public.dashboard_layouts (farm_id, user_id, widgets) values (v_farm, v_user, array['quick', 'milk30']);
+  perform set_config('request.jwt.claims', json_build_object('sub', v_user, 'role', 'authenticated')::text, true);
+  set local role authenticated;
+  select count(*) into v_seen from public.dashboard_layouts;
+  if v_seen <> 1 then raise exception 'a member cannot read their own overview'; end if;
+  update public.dashboard_layouts set widgets = array['milk7'] where farm_id = v_farm;
+  perform set_config('request.jwt.claims', '{"sub":"00000000-0000-4000-8000-0000000000d2","role":"authenticated"}', true);
+  select count(*) into v_seen from public.dashboard_layouts;
+  if v_seen <> 0 then raise exception 'someone else can read an overview'; end if;
+  begin
+    insert into public.dashboard_layouts (farm_id, widgets) values (v_farm, array['quick']);
+  exception when insufficient_privilege then v_ok := true;
+  end;
+  if not v_ok then raise exception 'a stranger could keep an overview on a farm'; end if;
+  reset role;
+  if (select widgets from public.dashboard_layouts where farm_id = v_farm and user_id = v_user) <> array['milk7'] then raise exception 'the overview was not saved'; end if;
+end $$;
+
+-- Milk sold by the kilogram counts in the month's milk, and view-only members can see each animal's profit.
+do $$
+declare v_farm uuid := (select id from public.farms where has_dairy limit 1); v_before numeric; v_after numeric; v_user uuid;
+begin
+  select milk_sold_litres into v_before from public.farm_monthly_summary(v_farm, current_date, current_date);
+  alter table public.sales disable trigger user;
+  insert into public.sales (farm_id, sale_date, product, module, quantity, unit, unit_price, amount, paid_amount) values (v_farm, current_date, 'milk', 'dairy', 103, 'kg', 1, 103, 103);
+  alter table public.sales enable trigger user;
+  select milk_sold_litres into v_after from public.farm_monthly_summary(v_farm, current_date, current_date);
+  if v_after - v_before <> 100 then raise exception 'milk sold by the kg is not counted: %', v_after - v_before; end if;
+  select user_id into v_user from public.farm_members where farm_id = v_farm limit 1;
+  update public.farm_members set role = 'viewer' where farm_id = v_farm and user_id = v_user;
+  perform set_config('request.jwt.claims', json_build_object('sub', v_user, 'role', 'authenticated')::text, true);
+  perform public.animal_profit_data(v_farm, current_date - 30, current_date);
+end $$;
+
+-- The whole herd's milk as one number: cows written later are part of it, never added on top.
+do $$
+declare
+  v_farm uuid := (select id from public.farms where has_dairy limit 1);
+  v_user uuid; v_cow uuid; v_cow2 uuid; v_day date := current_date - 200; v_sum numeric; v_rest numeric; v_log int; v_ok boolean := false;
+begin
+  select user_id into v_user from public.farm_members where farm_id = v_farm limit 1;
+  update public.farm_members set role = 'worker' where farm_id = v_farm and user_id = v_user;
+  insert into public.cattle (farm_id, tag_number, category, sex) values (v_farm, 'HM-1', 'cow', 'female') returning id into v_cow;
+  insert into public.cattle (farm_id, tag_number, category, sex) values (v_farm, 'HM-2', 'cow', 'female') returning id into v_cow2;
+  perform set_config('request.jwt.claims', json_build_object('sub', v_user, 'role', 'authenticated')::text, true);
+  set local role authenticated;
+  perform public.save_herd_milk(v_farm, v_day, 34, null);
+  perform public.save_herd_milk(v_farm, v_day, 34, 27.5);
+  select sum(quantity_liters) into v_sum from public.milk_records where farm_id = v_farm and record_date = v_day;
+  if v_sum <> 61.5 then raise exception 'herd milk: % instead of 61.5', v_sum; end if;
+  reset role; select count(*) into v_log from public.farm_activity where farm_id = v_farm and entity = 'milk_records'; set local role authenticated;
+
+  -- two cows on their own, in one go, then one corrected
+  insert into public.milk_records (farm_id, cattle_id, record_date, session, quantity_liters) values (v_farm, v_cow, v_day, 'morning', 8), (v_farm, v_cow2, v_day, 'morning', 6);
+  update public.milk_records set quantity_liters = 9 where cattle_id = v_cow and record_date = v_day;
+  select sum(quantity_liters), max(quantity_liters) filter (where cattle_id is null) into v_sum, v_rest from public.milk_records where farm_id = v_farm and record_date = v_day and session = 'morning';
+  if v_sum <> 34 or v_rest <> 19 then raise exception 'cows were counted twice: sum %, rest %', v_sum, v_rest; end if;
+  reset role;
+  if (select count(*) from public.farm_activity where farm_id = v_farm and entity = 'milk_records') <> v_log + 2 then raise exception 'the activity log shows changes nobody made'; end if;
+  set local role authenticated;
+
+  -- less than the cows already gave is refused
+  begin
+    perform public.save_herd_milk(v_farm, v_day, 10, 27.5);
+  exception when check_violation then v_ok := sqlerrm = 'HERD_LESS:15.00';
+  end;
+  if not v_ok then raise exception 'a total below the cows'' milk was accepted'; end if;
+  -- more than the total from the cows: the cows count
+  update public.milk_records set quantity_liters = 40 where cattle_id = v_cow and record_date = v_day;
+  select sum(quantity_liters) into v_sum from public.milk_records where farm_id = v_farm and record_date = v_day and session = 'morning';
+  if v_sum <> 46 then raise exception 'cows above the total: %', v_sum; end if;
+  -- a worker can't take a total away
+  v_ok := false;
+  begin
+    perform public.save_herd_milk(v_farm, v_day, 46, null);
+  exception when insufficient_privilege then v_ok := true;
+  end;
+  if not v_ok then raise exception 'a worker could delete the herd''s milk'; end if;
+  reset role;
+
+  -- a cow deleted for good: the total stays what was written
+  delete from public.cattle where id = v_cow;
+  select sum(quantity_liters) into v_sum from public.milk_records where farm_id = v_farm and record_date = v_day and session = 'morning';
+  if v_sum <> 34 then raise exception 'the total changed with a deleted cow: %', v_sum; end if;
+  -- written cow by cow only: the same total adds nothing
+  insert into public.milk_records (farm_id, cattle_id, record_date, session, quantity_liters) values (v_farm, v_cow2, v_day - 1, 'morning', 7);
+  perform public.save_herd_milk(v_farm, v_day - 1, 7, null);
+  if exists (select 1 from public.milk_records where farm_id = v_farm and record_date = v_day - 1 and cattle_id is null) then raise exception 'an empty herd row was made'; end if;
+  -- strangers and viewers
+  update public.farm_members set role = 'viewer' where farm_id = v_farm and user_id = v_user;
+  set local role authenticated; v_ok := false;
+  begin
+    perform public.save_herd_milk(v_farm, v_day - 2, 5, null);
+  exception when insufficient_privilege then v_ok := true;
+  end;
+  if not v_ok then raise exception 'a view-only member could write the herd''s milk'; end if;
+  reset role;
+  perform public.animal_profit_data(v_farm, v_day, current_date);
+end $$;
+-- Supabase usage: sizes only for a super admin, one line per day
+do $$
+declare v_user uuid := gen_random_uuid(); v_u jsonb; v_ok boolean := false;
+begin
+  insert into auth.users (id, email) values (v_user, 'usage@checks.test');
+  insert into storage.objects (bucket_id, name, metadata) values ('receipts', 'usage/a.webp', '{"size": 1500}'), ('receipts', 'usage/b.webp', null);
+  insert into public.supabase_size_days values ((now() at time zone 'Asia/Dhaka')::date - 40, 1, 1), ((now() at time zone 'Asia/Dhaka')::date - 20, 2, 3);
+  perform set_config('request.jwt.claims', json_build_object('sub', v_user, 'role', 'authenticated')::text, true);
+  set local role authenticated;
+  begin
+    perform public.admin_supabase_usage();
+  exception when insufficient_privilege then v_ok := true;
+  end;
+  if not v_ok then raise exception 'anyone could read the Supabase usage'; end if;
+  v_ok := false;
+  begin
+    perform 1 from public.supabase_usage_settings;
+  exception when insufficient_privilege then v_ok := true;
+  end;
+  if not v_ok then raise exception 'the usage settings are open'; end if;
+  reset role;
+  perform set_config('request.jwt.claims', '', true);
+  update public.profiles set is_super_admin = true where id = v_user;
+  perform set_config('request.jwt.claims', json_build_object('sub', v_user, 'role', 'authenticated')::text, true);
+  set local role authenticated;
+  perform public.admin_set_supabase_usage('pro', 14, ' my-org ');
+  perform public.admin_supabase_usage();
+  v_u := public.admin_supabase_usage();
+  if v_u -> 'settings' <> '{"plan": "pro", "cycle_day": 14, "org_slug": "my-org"}' then raise exception 'usage settings: %', v_u -> 'settings'; end if;
+  if (v_u #>> '{before,db}')::int <> 2 or (v_u #>> '{now,files}')::int < 1500 or (v_u #>> '{now,db}')::bigint <= 0 then raise exception 'usage sizes: %', v_u; end if;
+  if jsonb_array_length(v_u -> 'tables') <> 8 or not exists (select 1 from jsonb_array_elements(v_u -> 'folders') f where f ->> 'name' = 'receipts' and (f ->> 'files')::int >= 2) then raise exception 'usage lists: %', v_u; end if;
+  reset role;
+end $$;
 rollback;
 \echo 'database checks passed'

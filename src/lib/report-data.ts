@@ -7,7 +7,7 @@ import { milkByCow, moneyByDay, periodOf, salesByDay, salesTotals, type MilkRow 
 import { today } from "@/lib/format";
 import { getI18n } from "@/lib/i18n/server";
 import type { LedgerRow, LedgerSource } from "@/lib/finance";
-import { isSummary, summaryReport, SUMMARY_KINDS, type RowLook, type SummaryReport } from "@/lib/summary-reports";
+import { isSummary, summaryReport, SUMMARY_KINDS, type DaySheet, type RowLook, type SummaryReport } from "@/lib/summary-reports";
 import type { Payment, Sale } from "@/lib/trade";
 
 export const KINDS = [...SUMMARY_KINDS, "cattle", "milk", "weights", "health", "breeding", "flocks", "sales", "stock", "finance", "sales-day", "sales-month", "finance-day", "finance-month", "cashbook-month"] as const;
@@ -40,6 +40,8 @@ export type ReportTable = {
   header: string[];
   rows: Cell[][];
   money: number[];
+  exact: number[];
+  note: string | null;
   /** Total of each column that has one, by its place. */
   totals: Map<number, number>;
   /** Rows that look different (a heading, a total, another sort of number), by their place. */
@@ -48,6 +50,7 @@ export type ReportTable = {
   tiles: [string, string][] | null;
   bands: (string | null)[] | null;
   footer: SummaryReport["footer"] | null;
+  day: DaySheet | null;
   /** The first column is a date shared by several lines. */
   byDate: boolean;
   /** Income and expense, for the income & expense report. */
@@ -75,16 +78,19 @@ export async function reportTable({ supabase, farm }: Pick<FarmContext, "supabas
       header: s.header,
       rows: s.rows,
       money: s.money ?? [],
+      exact: s.exact ?? [],
+      note: s.note ?? null,
       totals: totalsOf(s.rows, s.sums ?? []),
       looks: s.looks ?? new Map(),
       tiles: s.tiles ?? [],
       bands: s.bands ?? null,
       footer: s.rows.length ? (s.footer ?? null) : null,
+      day: s.day ?? null,
       byDate: s.byDate ?? false,
       incomeExpense: null,
       from: s.from ?? null,
       to: s.to ?? null,
-      fileName: `farmflows-${safeFarm}-${kind}-${s.from && s.to ? `${s.from}-${s.to}` : today()}`,
+      fileName: `farmflows-${safeFarm}-${kind}-${s.from && s.to ? (s.day ? s.from : `${s.from}-${s.to}`) : today()}`,
     };
   }
 
@@ -111,12 +117,12 @@ export async function reportTable({ supabase, farm }: Pick<FarmContext, "supabas
     ]);
   } else if (kind === "milk") {
     const data = await fetchAll((a, b) => range("record_date")(base("milk_records")).range(a, b));
-    const lines = milkByCow(data as unknown as MilkRow[]).sort((a, b) => a.day.localeCompare(b.day) || (tagOf.get(a.cow) ?? "").localeCompare(tagOf.get(b.cow) ?? "", undefined, { numeric: true }));
+    const lines = milkByCow(data as unknown as MilkRow[]).sort((a, b) => a.day.localeCompare(b.day) || Number(a.cow === null) - Number(b.cow === null) || (tagOf.get(a.cow ?? "") ?? "").localeCompare(tagOf.get(b.cow ?? "") ?? "", undefined, { numeric: true }));
     const other = lines.some((l) => l.other !== null);
     const fat = params.get("fat") === "1"; // only when asked for
     const litres = col("reports.col.litres");
     header = [col("reports.col.date"), col("reports.col.animal"), o("milk_session", "morning"), o("milk_session", "evening"), ...(other ? [o("milk_session", "other")] : []), `${t("period.total")} (${litres})`, ...(fat ? [col("reports.col.fat")] : []), col("reports.col.notes")];
-    rows = lines.map((l) => [l.day, tagOf.get(l.cow), l.morning, l.evening, ...(other ? [l.other] : []), l.total, ...(fat ? [l.fat] : []), l.notes]);
+    rows = lines.map((l) => [l.day, l.cow === null ? t("milk.herdLine") : tagOf.get(l.cow), l.morning, l.evening, ...(other ? [l.other] : []), l.total, ...(fat ? [l.fat] : []), l.notes]);
     sums = other ? [2, 3, 4, 5] : [2, 3, 4];
   } else if (kind === "weights") {
     const data = await fetchAll((a, b) => range("weigh_date")(base("cattle_weights")).range(a, b));
@@ -237,11 +243,14 @@ export async function reportTable({ supabase, farm }: Pick<FarmContext, "supabas
     header,
     rows,
     money: MONEY[kind] ?? [],
+    exact: [],
+    note: null,
     totals: totalsOf(rows, sums),
     looks: new Map(),
     tiles: null,
     bands: null,
     footer: null,
+    day: null,
     byDate: dated,
     incomeExpense,
     from: dated ? from : null,

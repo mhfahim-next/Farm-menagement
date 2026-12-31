@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { requireRole, STAFF } from "@/lib/auth";
-import { MILK_MAX_FAT, MILK_MAX_LITRES } from "@/lib/cattle";
+import { MILK_MAX_FAT, MILK_MAX_HERD, MILK_MAX_LITRES } from "@/lib/cattle";
 import { dbError, wrongFarm, str } from "@/lib/form";
 import { getI18n } from "@/lib/i18n/server";
 import type { ActionState } from "@/lib/types";
@@ -54,4 +54,27 @@ export async function saveMilkSession(_: ActionState, formData: FormData): Promi
   revalidatePath("/dashboard", "layout");
   const total = rows.reduce((s, r) => s + r.quantity_liters, 0);
   return { success: t("milk.saved", { n: rows.length, l: f.number(total, 1) }) };
+}
+
+/** Saves the whole herd's morning and evening milk of a day, one number each. An empty field is a milking not written down. */
+export async function saveHerdMilk(_: ActionState, formData: FormData): Promise<ActionState> {
+  const { supabase, farm } = await requireRole(STAFF);
+  const { t, f } = await getI18n();
+  if (wrongFarm(formData, farm.id)) return { error: t("offline.wrongFarm") };
+  const day = str(formData, "record_date");
+  if (!day) return { error: t("milk.chooseDateSession") };
+  const [morning, evening] = ["morning", "evening"].map((k) => {
+    const v = str(formData, k);
+    return v ? Number(v) : null;
+  });
+  const typed = [morning, evening].filter((n) => n !== null);
+  if (typed.length === 0) return { error: t("milk.enterHerd") };
+  if (typed.some((n) => !Number.isFinite(n) || n < 0)) return { error: t("milk.litresPositive") };
+  if (typed.some((n) => n > MILK_MAX_HERD)) return { error: t("milk.herdMax", { n: f.number(MILK_MAX_HERD) }) };
+
+  const { error } = await supabase.rpc("save_herd_milk", { p_farm: farm.id, p_day: day, p_morning: morning, p_evening: evening });
+  if (error) return { error: dbError(t, error) };
+
+  revalidatePath("/dashboard", "layout");
+  return { success: t("milk.herdSaved", { l: t("common.litersShort", { n: f.number(typed.reduce((s, n) => s + n, 0), 2) }) }) };
 }

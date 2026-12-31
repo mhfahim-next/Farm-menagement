@@ -9,7 +9,7 @@ import { getPlanContext } from "@/lib/plans";
 import { keepsAnimals, keepsPoultry, type FarmKinds } from "@/lib/modules";
 import type { Kind } from "@/lib/report-data";
 import { datePresets } from "@/lib/report-sums";
-import { isSummary, mayRead } from "@/lib/summary-reports";
+import { mayRead } from "@/lib/summary-reports";
 
 export async function generateMetadata(): Promise<Metadata> {
   const { t } = await getI18n();
@@ -19,16 +19,22 @@ export async function generateMetadata(): Promise<Metadata> {
 type Entry = { kind: Kind; uses: ReportCard["uses"]; if?: (farm: FarmKinds) => boolean };
 const dairy = (f: FarmKinds) => f.has_dairy;
 
-/** Reports added on 28 and 29 December 2026 say "New" until this day. */
+/** The newest reports say "New" until this day; older ones no longer do. */
+const NEW: Kind[] = ["daysheet", "animaltrade", "feeduse", "feedmonth"];
 const NEW_UNTIL = "2027-01-31";
 
-const GROUPS: { key: "summary" | "money" | "milk" | "animals" | "poultry" | "stock"; reports: Entry[] }[] = [
-  { key: "summary", reports: [{ kind: "monthly", uses: "month" }, { kind: "upcoming", uses: "none" }] },
-  { key: "money", reports: [{ kind: "finance", uses: "range" }, { kind: "costs", uses: "range" }, { kind: "sales", uses: "range" }, { kind: "dues", uses: "none" }] },
-  { key: "milk", reports: [{ kind: "milkbook", uses: "month", if: dairy }, { kind: "milkyear", uses: "year", if: dairy }, { kind: "milkdaily", uses: "range", if: keepsAnimals }, { kind: "milk", uses: "range", if: keepsAnimals }, { kind: "cows", uses: "range", if: keepsAnimals }, { kind: "milkstock", uses: "range", if: dairy }] },
-  { key: "animals", reports: [{ kind: "cattle", uses: "none", if: keepsAnimals }, { kind: "weights", uses: "range", if: keepsAnimals }, { kind: "health", uses: "range", if: keepsAnimals }, { kind: "breeding", uses: "range", if: keepsAnimals }] },
-  { key: "poultry", reports: [{ kind: "flocks", uses: "range", if: keepsPoultry }] },
-  { key: "stock", reports: [{ kind: "stocknow", uses: "none" }, { kind: "stock", uses: "range" }, { kind: "payroll", uses: "month" }] },
+const GROUPS: { key: "summary" | "milk" | "money" | "animals" | "poultry" | "stock"; icon: string; reports: Entry[] }[] = [
+  { key: "summary", icon: "📋", reports: [{ kind: "daysheet", uses: "day", if: dairy }, { kind: "monthly", uses: "month" }, { kind: "upcoming", uses: "none" }] },
+  { key: "milk", icon: "🥛", reports: [{ kind: "milkbook", uses: "month", if: dairy }, { kind: "milkyear", uses: "year", if: dairy }, { kind: "milkdaily", uses: "range", if: keepsAnimals }, { kind: "cows", uses: "range", if: keepsAnimals }, { kind: "milkstock", uses: "range", if: dairy }, { kind: "milk", uses: "range", if: keepsAnimals }] },
+  { key: "money", icon: "💰", reports: [{ kind: "dues", uses: "none" }, { kind: "sales", uses: "range" }, { kind: "finance", uses: "range" }, { kind: "costs", uses: "range" }] },
+  { key: "animals", icon: "🐄", reports: [{ kind: "animaltrade", uses: "month", if: keepsAnimals }, { kind: "cattle", uses: "none", if: keepsAnimals }, { kind: "health", uses: "range", if: keepsAnimals }, { kind: "breeding", uses: "range", if: keepsAnimals }, { kind: "weights", uses: "range", if: keepsAnimals }] },
+  { key: "poultry", icon: "🐔", reports: [{ kind: "flocks", uses: "range", if: keepsPoultry }] },
+  { key: "stock", icon: "📦", reports: [{ kind: "feeduse", uses: "range" }, { kind: "feedmonth", uses: "month" }, { kind: "stocknow", uses: "none" }, { kind: "stock", uses: "range" }, { kind: "payroll", uses: "month" }] },
+];
+
+/** Used most, best first: the first four this farm has are on top. */
+const OFTEN: { kind: Kind; icon: string }[] = [
+  { kind: "daysheet", icon: "🗓️" }, { kind: "milkbook", icon: "🥛" }, { kind: "monthly", icon: "📊" }, { kind: "dues", icon: "💵" }, { kind: "flocks", icon: "🥚" }, { kind: "stocknow", icon: "📦" }, { kind: "animaltrade", icon: "🐐" },
 ];
 
 export default async function ReportsPage() {
@@ -40,11 +46,14 @@ export default async function ReportsPage() {
   const canUpgrade = role === "owner" || role === "manager";
   const groups = GROUPS.map((g) => ({
     key: g.key,
+    icon: g.icon,
     title: t(`reports.group.${g.key}`),
     reports: g.reports
       .filter((r) => mayRead(r.kind, role) && (!r.if || r.if(farm)))
-      .map((r) => ({ kind: r.kind, uses: r.uses, isNew: isSummary(r.kind) && today() <= NEW_UNTIL, title: t(`reports.${r.kind as "sales"}`), description: t(`reports.${r.kind as "sales"}Desc`) })),
+      .map((r) => ({ kind: r.kind, uses: r.uses, isNew: NEW.includes(r.kind) && today() <= NEW_UNTIL, title: t(`reports.${r.kind as "sales"}`), line: t(`reports.line.${r.kind as "sales"}`), description: t(`reports.${r.kind as "sales"}Desc`) })),
   })).filter((g) => g.reports.length > 0);
+  const all = groups.flatMap((g) => g.reports);
+  const top = OFTEN.flatMap((o) => all.filter((r) => r.kind === o.kind).map((r) => ({ kind: r.kind, icon: o.icon, title: r.title }))).slice(0, 4);
 
   return (
     <>
@@ -60,7 +69,7 @@ export default async function ReportsPage() {
         </div>
       )}
 
-      <ReportList groups={groups} presets={datePresets(today())} today={today()} canDownload={canDownload} />
+      <ReportList groups={groups} top={top} presets={datePresets(today())} today={today()} canDownload={canDownload} />
       <p className="mt-6 text-sm text-stone-500">
         <Link href="/dashboard/plan" className="text-emerald-700 hover:underline">
           {t("nav.plan")}

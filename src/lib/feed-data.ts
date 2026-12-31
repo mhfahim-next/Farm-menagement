@@ -52,6 +52,7 @@ export async function loadFeedPlans(ctx: Pick<FarmContext, "supabase" | "farm">)
   // Average litres a day over the days she was milked this week.
   const milk = new Map<string, { litres: number; days: Set<string> }>();
   for (const m of milkRes.data ?? []) {
+    if (!m.cattle_id) continue; // written for the herd as a whole
     const x = milk.get(m.cattle_id) ?? { litres: 0, days: new Set<string>() };
     x.litres += Number(m.quantity_liters);
     x.days.add(m.record_date);

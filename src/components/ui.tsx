@@ -161,7 +161,7 @@ export function StatCard({
       <p className="flex items-center justify-between gap-2 text-sm text-stone-500">
         <span>{label}</span>
         {href && (
-          <span aria-hidden className="text-stone-400 transition group-hover:translate-x-0.5 group-hover:text-emerald-700">
+          <span aria-hidden className="text-stone-400 transition print:hidden group-hover:translate-x-0.5 group-hover:text-emerald-700">
             →
           </span>
         )}
@@ -180,7 +180,7 @@ export function StatCard({
       {hint && <p className="mt-1 text-xs text-stone-500">{hint}</p>}
     </>
   );
-  const box = "rounded-xl border border-stone-200 bg-white p-5 shadow-sm";
+  const box = "rounded-xl border border-stone-200 bg-white p-5 shadow-sm print:p-3";
   return href ? (
     <Link
       href={href}

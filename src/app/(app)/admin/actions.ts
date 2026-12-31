@@ -135,6 +135,17 @@ export async function saveOfflineDays(_: ActionState, formData: FormData): Promi
   return run((s) => s.rpc("admin_set_offline_days", { p_days: days }), t("adminlive.saved"));
 }
 
+/** The Supabase plan, billing cycle and organization behind /admin/usage. */
+export async function saveUsageSettings(_: ActionState, formData: FormData): Promise<ActionState> {
+  const { t } = await getI18n();
+  const plan = str(formData, "plan") === "pro" ? "pro" : "free";
+  const day = Number(str(formData, "cycle_day"));
+  const org = str(formData, "org_slug") ?? "";
+  if (!Number.isInteger(day) || day < 1 || day > 31) return { error: t("ausage.errDay") };
+  if (org && !/^[A-Za-z0-9_-]{1,64}$/.test(org)) return { error: t("ausage.errOrg") };
+  return run((s) => s.rpc("admin_set_supabase_usage", { p_plan: plan, p_cycle_day: day, p_org_slug: org }), t("ausage.saved"));
+}
+
 /** Super admin: sends a test error to Sentry from the server, to check the setup. */
 export async function sendSentryTest(): Promise<ActionState> {
   await requireSuperAdmin();

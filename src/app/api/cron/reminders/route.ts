@@ -4,6 +4,7 @@ import { farmClock } from "@/lib/format";
 import { runDueDeletions } from "@/lib/account-deletion";
 import { runFeedJob } from "@/lib/feed-stock-data";
 import { runReminderJob } from "@/lib/reminder-job";
+import { serviceClient } from "@/lib/supabase/service";
 
 // Called by Vercel Cron (vercel.json) at 7:00 and 20:00 Bangladesh time (the
 // morning run also takes the cattle's daily feed off the stock on farms whose
@@ -27,6 +28,8 @@ export async function GET(request: Request) {
   const slot = asked === "morning" || asked === "evening" ? asked : farmClock().hour < 12 ? "morning" : "evening";
   // First, so a low stock is already in this morning's reminders.
   const feed = slot === "morning" ? await runFeedJob() : null;
+  // Today's database and file size, for the growth on /admin/usage. Never holds up the reminders.
+  if (slot === "morning") await serviceClient()?.rpc("record_supabase_size").then(({ error }) => error && console.error("supabase size:", error.message), () => {});
   const result = await runReminderJob(slot);
   if ("error" in result) return NextResponse.json(result, { status: 503 });
   // Once a day, the accounts whose 30 days are up are deleted too (also callable alone: /api/cron/deletions).

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { milkYear, milkBook, milkSaleAverage, milkDayStats, addSummaries, ageDue, costsByMonth, datePresets, duesAt, herdAt, milkPerCow, monthPair, rangeBefore } from "../../src/lib/report-sums.ts";
+import { countBirths, soldAnimals, feedLines, milkYear, milkBook, milkSaleAverage, milkDayStats, milkByDay, addSummaries, ageDue, costsByMonth, datePresets, duesAt, herdAt, milkPerCow, monthPair, rangeBefore } from "../../src/lib/report-sums.ts";
 
 test("date buttons", () => {
   const p = datePresets("2026-01-15");
@@ -104,4 +104,41 @@ test("a year of milk sales: each month's due adds to what was owed", () => {
   assert.equal(y.closing, 1200);
   assert.equal(milkYear(sales, pays, "2025", "2026-03-15").closing, y.opening);
   assert.equal(milkYear(sales, pays, "2025", "2026-03-15").months.length, 12);
+});
+
+test("feed over a month: opening + bought − used ± other = closing", () => {
+  const m = (item_id: string, move_date: string, move_type: "purchase" | "use" | "adjust" | "return", quantity: number) => ({ item_id, move_date, move_type, quantity });
+  const range = { from: "2026-12-01", to: "2026-12-29" };
+  const out = feedLines([m("bran", "2026-11-20", "purchase", 500), m("bran", "2026-11-25", "use", 100.5), m("bran", "2026-12-05", "purchase", 200), m("bran", "2026-12-06", "use", 0.1), m("bran", "2026-12-07", "use", 0.2), m("bran", "2026-12-08", "return", 50), m("bran", "2026-12-09", "adjust", -9.5), m("bran", "2026-12-30", "use", 40), m("gone", "2026-10-01", "purchase", 5), m("gone", "2026-10-02", "use", 5)], range);
+  assert.deepEqual(out, [{ item: "bran", opening: 399.5, bought: 200, used: 0.3, other: -59.5, closing: 539.7 }]);
+});
+
+test("births: registered young ones, plus calvings whose calf was never registered; twins are two", () => {
+  const calving = (cattle_id: string, event_date: string) => ({ cattle_id, event_date });
+  const calf = (mother_id: string | null, date_of_birth: string) => ({ mother_id, date_of_birth });
+  assert.deepEqual(countBirths([calving("a", "2026-12-05"), calving("b", "2026-12-10")], [calf("a", "2026-12-05")]), { total: 2, unlisted: 1 });
+  assert.deepEqual(countBirths([calving("a", "2026-12-05")], [calf("a", "2026-12-04"), calf("a", "2026-12-05")]), { total: 2, unlisted: 0 });
+  assert.deepEqual(countBirths([], [calf(null, "2026-12-01")]), { total: 1, unlisted: 0 });
+  assert.deepEqual(countBirths([], []), { total: 0, unlisted: 0 });
+});
+
+test("animals sold: with a tag, without one, only marked as sold; never hens, never twice", () => {
+  const animal = (id: string, status: string, left_on: string | null = null) => ({ id, status, left_on });
+  const sale = (o: object) => ({ sale_date: "2026-12-10", cattle_id: null, flock_id: null, module: "dairy", unit: "head", quantity: 1, amount: 100, paid_amount: 100, ...o });
+  const range = { from: "2026-12-01", to: "2026-12-31" };
+  const out = soldAnimals(
+    [animal("a", "sold", "2026-12-10"), animal("b", "sold", "2026-12-05"), animal("c", "active"), animal("d", "sold", "2026-11-30"), animal("e", "sold", "2026-12-20")],
+    [sale({ cattle_id: "a" }), sale({ quantity: 3 }), sale({ module: "layer", quantity: 40 }), sale({ flock_id: "f" }), sale({ cattle_id: "e", sale_date: "2026-11-20" })],
+    range,
+  );
+  assert.deepEqual(out.map((x) => [x.day, x.animal?.id ?? null, Boolean(x.sale), x.count]), [["2026-12-05", "b", false, 1], ["2026-12-10", "a", true, 1], ["2026-12-10", null, true, 3]]);
+});
+
+test("milk written for the herd as a whole belongs to no cow and gives no average per cow", () => {
+  const m = (cattle_id: string | null, record_date: string, quantity_liters: number) => ({ cattle_id, record_date, session: "morning", quantity_liters });
+  const rows = [m("a", "2026-12-01", 6), m("b", "2026-12-01", 4), m(null, "2026-12-02", 30), m("a", "2026-12-02", 5), m(null, "2026-12-03", 0), m("a", "2026-12-03", 8)];
+  const days = milkByDay(rows);
+  assert.deepEqual(days.map((d) => [d.total, d.cows]), [[10, 2], [35, 0], [8, 1]]);
+  assert.deepEqual([milkDayStats(days, "2026-12-09")!.perDay, milkDayStats(days, "2026-12-09")!.perCow], [17.67, 6]);
+  assert.deepEqual(milkPerCow(rows, { from: "2026-12-01", to: "2026-12-03" }).map((c) => c.cow), ["a", "b"]);
 });

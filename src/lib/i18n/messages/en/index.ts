@@ -30,6 +30,9 @@ import { video } from "./video";
 import { feed } from "./feed";
 import { leads } from "./leads";
 import { activity } from "./activity";
+import { money } from "./money";
+import { widgets } from "./widgets";
+import { adminusage } from "./adminusage";
 
-export const en = { ...common, ...auth, ...landing, ...farm, ...dairy, ...account, ...plans, ...team, ...adminplans, ...blog, ...ai, ...farmops, ...community, ...trade, ...changelog, ...offline, ...importing, ...printing, ...analyticsplus, ...payments, ...livestock, ...reminders, ...animalprofit, ...tools, ...toolsadmin, ...deleteaccount, ...vetguide, ...promos, ...video, ...feed, ...leads, ...activity } as const;
+export const en = { ...common, ...auth, ...landing, ...farm, ...dairy, ...account, ...plans, ...team, ...adminplans, ...blog, ...ai, ...farmops, ...community, ...trade, ...changelog, ...offline, ...importing, ...printing, ...analyticsplus, ...payments, ...livestock, ...reminders, ...animalprofit, ...tools, ...toolsadmin, ...deleteaccount, ...vetguide, ...promos, ...video, ...feed, ...leads, ...activity, ...money, ...widgets, ...adminusage } as const;
 export type EnMessages = typeof en;

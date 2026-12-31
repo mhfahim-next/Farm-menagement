@@ -15,8 +15,8 @@ const step = "grid size-10 place-items-center rounded-lg border border-stone-300
  * Daily / monthly switch, the day or month with arrows, print and download.
  * On paper it is replaced by the farm's name, the title and the date.
  */
-export async function PeriodBar({ path, period, extra = {}, kind, monthOnly = false, role, farmName, title }: { path: string; period: Period; extra?: Record<string, string>; /** What the download holds; leave out for a page without one. */
-  kind?: "sales" | "finance" | "cashbook"; /** No daily view. */ monthOnly?: boolean; role: string; farmName: string; title: string }) {
+export async function PeriodBar({ path, period, extra = {}, kind, monthOnly = false, print = true, role, farmName, title }: { path: string; period: Period; extra?: Record<string, string>; /** What the download holds; leave out for a page without one. */
+  kind?: "sales" | "finance" | "cashbook"; /** No daily view. */ monthOnly?: boolean; print?: boolean; role: string; farmName: string; title: string }) {
   const { t, f } = await getI18n();
   const { plan } = await getPlanContext();
   const now = today();
@@ -48,7 +48,7 @@ export async function PeriodBar({ path, period, extra = {}, kind, monthOnly = fa
             {tab("month", month)}
           </div>
         )}
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2 max-sm:order-last max-sm:w-full">
           <Link href={href(mode, period.prev)} aria-label={t(mode === "day" ? "period.prevDay" : "period.prevMonth")} className={step} data-testid="period-prev">
             ‹
           </Link>
@@ -64,15 +64,15 @@ export async function PeriodBar({ path, period, extra = {}, kind, monthOnly = fa
           )}
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <PrintButton label={t("period.print")} />
+          {print && <PrintButton label={t("period.print")} compact />}
           {!kind ? null : !plan?.can_export ? (
             <Link href="/dashboard/plan" className={buttonClass("secondary")} title={t("reports.lockedTitle")} data-testid="period-locked">
-              🔒 {t("period.download")}
+              🔒 <span className="max-sm:sr-only">{t("period.download")}</span>
             </Link>
           ) : (
             (STAFF as readonly string[]).includes(role) && (
               <a href={`/dashboard/reports/export?kind=${kind}-${mode}&${more}${mode}=${value}`} download className={buttonClass("secondary")} data-testid="period-download">
-                ⬇ {t("period.download")}
+                ⬇ <span className="max-sm:sr-only">{t("period.download")}</span>
               </a>
             )
           )}

@@ -3,6 +3,7 @@ import Link from "@/components/local-link";
 import { notFound } from "next/navigation";
 import { ClickRow } from "@/components/click-row";
 import { Badge, ButtonLink, Card, EmptyState, PageHeader, StatCard, Table, Td } from "@/components/ui";
+import { profitTitleKey } from "@/lib/finance";
 import { MANAGERS, requireRole, READERS } from "@/lib/auth";
 import { animalLabel } from "@/lib/cattle";
 import { isProfitPeriod, loadAnimalProfits, PROFIT_PERIODS } from "@/lib/animal-profit-data";
@@ -52,7 +53,7 @@ export default async function AnimalProfitPage({ searchParams }: PageProps<"/das
         description={t("aprofit.desc")}
         action={
           <ButtonLink href="/dashboard/profit" variant="secondary">
-            ← {t("nav.profit")}
+            ← {t(profitTitleKey(farm))}
           </ButtonLink>
         }
       />

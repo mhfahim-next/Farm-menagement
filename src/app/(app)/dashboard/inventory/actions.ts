@@ -6,12 +6,12 @@ import { MANAGERS, requireRole, STAFF } from "@/lib/auth";
 import { accountOf, dbError, wrongFarm, num, str } from "@/lib/form";
 import { getI18n } from "@/lib/i18n/server";
 import { ITEM_KINDS, ITEM_UNITS, MOVE_TYPES, NEW_SUPPLIER, PAY_METHODS, PAY_MODES, purchasePaid, splitPaid, type ItemKind, type ItemUnit, type MoveType, type PayMode } from "@/lib/trade";
+import { isModule } from "@/lib/modules";
 import { dropReceipt, ownReceipt } from "@/lib/receipts";
 import type { ActionState } from "@/lib/types";
 
 const UUID = /^[0-9a-f-]{36}$/i;
 type Db = Awaited<ReturnType<typeof requireRole>>["supabase"];
-const MODULES = ["dairy", "layer", "general"] as const;
 
 function itemFields(formData: FormData) {
   const kind = str(formData, "kind");
@@ -22,7 +22,7 @@ function itemFields(formData: FormData) {
     kind: (ITEM_KINDS as readonly string[]).includes(kind ?? "") ? (kind as ItemKind) : "feed",
     unit: (ITEM_UNITS as readonly string[]).includes(unit ?? "") ? (unit as ItemUnit) : "kg",
     unit_kg: num(formData, "unit_kg"),
-    module: (MODULES as readonly string[]).includes(section ?? "") ? (section as (typeof MODULES)[number]) : "general",
+    module: isModule(section) ? section : "general",
     low_stock: num(formData, "low_stock"),
     notes: str(formData, "notes"),
   };
@@ -255,7 +255,7 @@ export async function addMove(_: ActionState, formData: FormData): Promise<Actio
     quantity,
     unit_cost: unitCost,
     total_cost: totalCost,
-    module: type === "use" && (MODULES as readonly string[]).includes(usedBy ?? "") ? usedBy : null,
+    module: type === "use" && isModule(usedBy) ? usedBy : null,
     flock_id: type === "use" && flockId && UUID.test(flockId) ? flockId : null,
     supplier: type === "purchase" ? str(formData, "supplier") : null,
     ...returned,
@@ -265,6 +265,43 @@ export async function addMove(_: ActionState, formData: FormData): Promise<Actio
   if (error && !(error.code === "23505" && clientId)) return { error: dbError(t, error) };
   refresh();
   return { success: t(`stock.saved.${type}`) };
+}
+
+/** A whole day's feed in one go: q_<item> holds how much of each. All of it is saved, or nothing. */
+export async function addFeedDay(_: ActionState, formData: FormData): Promise<ActionState> {
+  const { supabase, farm } = await requireRole(STAFF);
+  const { t, f } = await getI18n();
+  const day = str(formData, "move_date");
+  if (!day || !/^\d{4}-\d{2}-\d{2}$/.test(day)) return { error: t("common.errorGeneric") };
+  const given: { id: string; quantity: number }[] = [];
+  for (const key of formData.keys()) {
+    if (!key.startsWith("q_") || str(formData, key) === null) continue;
+    const quantity = num(formData, key);
+    if (quantity === 0) continue;
+    if (quantity === null || quantity < 0 || !UUID.test(key.slice(2))) return { error: t("stock.errQty") };
+    given.push({ id: key.slice(2), quantity: Math.round(quantity * 1000) / 1000 });
+  }
+  if (given.length === 0) return { error: t("feedDay.errNothing") };
+
+  const { data, error: readError } = await supabase.from("inventory_stock").select("id, name, module, on_hand, unit").eq("farm_id", farm.id).in("id", given.map((g) => g.id));
+  if (readError) return { error: dbError(t, readError) };
+  const items = new Map((data ?? []).map((i) => [i.id as string, i]));
+  const short: string[] = [];
+  for (const g of given) {
+    const item = items.get(g.id);
+    if (!item) return { error: t("stock.errPickItem") };
+    if (g.quantity > Number(item.on_hand)) short.push(`${item.name} (${f.number(Math.max(0, Number(item.on_hand)), 2)} ${t(`stock.unit.${item.unit as ItemUnit}`)})`);
+  }
+  if (short.length) return { error: t("feedDay.errShort", { list: short.join(", ") }) };
+
+  const usedBy = str(formData, "module");
+  const notes = str(formData, "notes");
+  const { error } = await supabase.from("inventory_moves").insert(
+    given.map((g) => ({ farm_id: farm.id, item_id: g.id, move_date: day, move_type: "use", quantity: g.quantity, module: isModule(usedBy) ? usedBy : (items.get(g.id)!.module as string), notes })),
+  );
+  if (error) return { error: dbError(t, error) };
+  refresh();
+  return { success: t("feedDay.saved", { n: f.number(given.length) }) };
 }
 
 export async function deleteMove(_: ActionState, formData: FormData): Promise<ActionState> {

@@ -1,8 +1,11 @@
 import type { Metadata } from "next";
 import Link from "@/components/local-link";
+import { ActionTiles } from "@/components/action-tiles";
 import { ClickRow } from "@/components/click-row";
 import { Badge, ButtonLink, Card, EmptyState, PageHeader, StatCard, Table, Td } from "@/components/ui";
-import { requireRole, READERS } from "@/lib/auth";
+import { requireRole, READERS, STAFF } from "@/lib/auth";
+import { StockUsed } from "@/components/stock-used";
+import { withUsedDays } from "@/lib/stock-use-data";
 import { getI18n } from "@/lib/i18n/server";
 import { daysLeft, isLow, type StockItem, type Supplier } from "@/lib/trade";
 
@@ -12,7 +15,8 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 export default async function InventoryPage({ searchParams }: PageProps<"/dashboard/inventory">) {
-  const { supabase, farm } = await requireRole(READERS);
+  const ctx = await requireRole(READERS);
+  const { supabase, farm } = ctx;
   const { t, f, o } = await getI18n();
   const { archived } = await searchParams;
   const showArchived = archived === "1";
@@ -21,7 +25,7 @@ export default async function InventoryPage({ searchParams }: PageProps<"/dashbo
     supabase.from("supplier_balances").select("*").eq("farm_id", farm.id).order("due", { ascending: false }).order("name"),
   ]);
   if (error) throw new Error(error.message);
-  const items = (data ?? []) as StockItem[];
+  const items = await withUsedDays(ctx, (data ?? []) as StockItem[]);
   const money = (n: number) => f.money(n, farm.currency);
   const qty = (n: number, unit: StockItem["unit"]) => `${f.number(Number(n), 2)} ${t(`stock.unit.${unit}`)}`;
   const allSuppliers = (supplierRows ?? []) as Supplier[];
@@ -39,15 +43,19 @@ export default async function InventoryPage({ searchParams }: PageProps<"/dashbo
       <PageHeader
         title={t("stock.title")}
         description={t("stock.desc")}
-        action={
-          <span className="flex flex-wrap gap-2">
-            <ButtonLink href="/dashboard/inventory/move?type=purchase">+ {t("stock.addPurchase")}</ButtonLink>
-            <ButtonLink href="/dashboard/inventory/move?type=use" variant="secondary">− {t("stock.addUse")}</ButtonLink>
-            {suppliers.length > 0 && <ButtonLink href="/dashboard/inventory/suppliers/pay" variant="secondary">{t("sup.pay")}</ButtonLink>}
-            <ButtonLink href="/dashboard/inventory/new" variant="secondary">{t("stock.newItem")}</ButtonLink>
-          </span>
-        }
       />
+      {STAFF.includes(ctx.role) && (
+        <ActionTiles
+          label={t("stock.title")}
+          testId="stock-actions"
+          tiles={[
+            { href: "/dashboard/inventory/move?type=purchase", icon: "🛒", label: t("stock.addPurchase"), tone: "green" },
+            { href: "/dashboard/inventory/move?type=use", icon: "🌾", label: t("stock.addUse"), tone: "amber" },
+            ...(suppliers.length > 0 ? [{ href: "/dashboard/inventory/suppliers/pay", icon: "💵", label: t("sup.pay"), tone: "red" } as const] : []),
+            { href: "/dashboard/inventory/new", icon: "📦", label: t("stock.newItem"), tone: "plain" },
+          ]}
+        />
+      )}
 
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <StatCard label={t("stock.items")} value={f.number(items.length)} />
@@ -103,6 +111,7 @@ export default async function InventoryPage({ searchParams }: PageProps<"/dashbo
           </Table>
         )}
       </Card>
+      {!showArchived && items.length > 0 && <StockUsed ctx={ctx} items={items} />}
       <p className="mt-3 text-sm">
         <Link href={showArchived ? "/dashboard/inventory" : "/dashboard/inventory?archived=1"} className="text-stone-600 hover:underline">
           {showArchived ? t("stock.showActive") : t("stock.showArchived")}

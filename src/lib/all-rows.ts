@@ -16,6 +16,7 @@ const KEYS: Record<string, string> = {
   cattle_feed_stock: "farm_id",
   cattle_latest_weight: "cattle_id",
   community_votes: "target_id,user_id",
+  dashboard_layouts: "farm_id,user_id",
   dropdown_lists: "key",
   dropdown_options: "list_key,value",
   farm_members: "farm_id,user_id",

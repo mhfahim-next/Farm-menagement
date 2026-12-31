@@ -80,7 +80,7 @@ export const livestock = {
   "broiler.totalCost": "Total {amount}",
   "broiler.profit": "Profit so far",
   "broiler.salesSoFar": "Sold {amount}",
-  "broiler.costNote": "Cost = chicks + feed taken from stock for this batch + its medicine and vaccines. Other spending (litter, power, labour) is in Finance.",
+  "broiler.costNote": "Cost = chicks + feed taken from stock for this batch + its medicine and vaccines. Other spending (litter, power, labour) is in Money.",
   "broiler.logsTitle": "Daily entries",
   "broiler.logsEmptyBody": "Add today's deaths and feed; weigh a sample every few days.",
   "broiler.colDay": "Day",

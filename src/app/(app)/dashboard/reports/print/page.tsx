@@ -15,6 +15,8 @@ import { KINDS, reportTable, type Kind } from "@/lib/report-data";
 /** A PDF longer than this is slow to make on a phone; the Excel file has every row. */
 const MAX_ROWS = 3000;
 
+const TONES = { blue: "bg-sky-50 text-sky-900 dark:bg-sky-950 dark:text-sky-200 print:dark:bg-sky-50 print:dark:text-sky-900", green: "bg-emerald-50 text-emerald-800", amber: "bg-amber-50 text-amber-800", violet: "bg-violet-50 text-violet-800 dark:bg-violet-950 dark:text-violet-200 print:dark:bg-violet-50 print:dark:text-violet-800" };
+
 const isDate = (v: Cell): v is string => typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v);
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -37,13 +39,14 @@ export default async function ReportPrintPage({ searchParams }: PageProps<"/dash
 
   // Columns nobody filled in only take room on paper.
   const filled = (i: number) => report.rows.some((r) => r[i] !== null && r[i] !== undefined && r[i] !== "");
-  const cols = report.header.map((_, i) => i).filter((i) => report.rows.length === 0 || filled(i));
-  const numeric = new Set(cols.filter((i) => report.rows.some((r) => typeof r[i] === "number" || (typeof r[i] === "string" && /^[+−]?[\d০-৯.,]+%$/.test(r[i])))));
-  const dates = new Set(cols.filter((i) => report.rows.some((r) => isDate(r[i]))));
+  const cols = report.header.map((_, i) => i).filter((i) => report.rows.length === 0 || report.day || filled(i));
   const money = new Set(report.money);
+  const numeric = new Set(cols.filter((i) => (report.day && money.has(i)) || report.rows.some((r) => typeof r[i] === "number" || (typeof r[i] === "string" && /^[+−]?[\d০-৯.,]+%$/.test(r[i])))));
+  const dates = new Set(cols.filter((i) => report.rows.some((r) => isDate(r[i]))));
+  const exact = new Set(report.exact);
   const show = (v: Cell, i: number, fmt?: "money" | "exact" | "number") => {
     if (v === null || v === undefined || v === "") return kind === "milkyear" ? "" : "—"; // its empty cells are months to come
-    if (typeof v === "number" && fmt === "exact") return f.moneyExact(v, farm.currency);
+    if (typeof v === "number" && (fmt === "exact" || (!fmt && exact.has(i)))) return f.moneyExact(v, farm.currency);
     if (typeof v === "number" && (fmt === "money" || (!fmt && money.has(i)))) return f.money(v, farm.currency);
     if (money.has(i) && !fmt && !Number.isNaN(Number(v))) return f.money(Number(v), farm.currency);
     if (typeof v === "number") return f.number(v, 3);
@@ -94,23 +97,36 @@ export default async function ReportPrintPage({ searchParams }: PageProps<"/dash
             <p className="text-xl font-bold">{farm.name}</p>
             <h1 className="font-semibold text-emerald-700">{title}</h1>
             <p className="text-sm text-stone-600">
-              {report.from && report.to && `${report.from === report.to ? "" : `${f.date(report.from)} – `}${f.date(report.to)} · `}
+              {report.from && report.to && `${report.day ? `${f.weekday(report.to)}, ` : report.from === report.to ? "" : `${f.date(report.from)} – `}${f.date(report.to)} · `}
               {t("print.generated", { date: f.date(today()) })}
             </p>
           </div>
           {/* eslint-disable-next-line @next/next/no-img-element -- small static SVG */}
           <img src="/brand/icon.svg" alt="FarmFlows" width={40} height={40} />
         </header>
-        <div className={tiles.length ? "my-4 flex flex-wrap gap-2" : "h-3"}>
+        {report.day && (
+          <>
+            <div className="my-4 grid grid-cols-2 gap-2 sm:grid-cols-3 print:grid-cols-3" data-testid="day-figures">
+              {report.day.figures.map(({ tone, figure: [label, shown] }) => (
+                <div key={label} className={`rounded-lg px-3 py-2.5 [print-color-adjust:exact] ${TONES[tone]}`}>
+                  <p className="text-xs font-medium">{label}</p>
+                  <p className="text-xl font-bold tabular-nums">{shown}</p>
+                </div>
+              ))}
+            </div>
+            <h2 className="mb-1.5 font-bold">{report.day.heading}</h2>
+          </>
+        )}
+        {!report.day && <div className={tiles.length ? "my-4 flex flex-wrap gap-2" : "h-3"}>
           {rows.length > 0 && tiles.map(([k, v], i) => (
             <div key={i} className="min-w-28 flex-1 rounded-lg border border-stone-200 px-3 py-2">
               <p className="text-xs text-stone-500">{k}</p>
               <p className="text-lg font-bold tabular-nums">{v}</p>
             </div>
           ))}
-        </div>
+        </div>}
         {rows.length === 0 ? (
-          <p className="py-6 text-center text-stone-500">{t("reports.empty")}</p>
+          <p className="py-6 text-center text-stone-500">{report.day?.empty ?? t("reports.empty")}</p>
         ) : (
           <table className={`w-full text-left ${cols.length > (kind === "milkyear" ? 9 : 8) ? "text-[10px]" : "text-xs"}`}>
             <thead>
@@ -151,7 +167,7 @@ export default async function ReportPrintPage({ searchParams }: PageProps<"/dash
                     )}
                     {cols.slice(dated ? 1 : 0).map((i) => (
                       <td key={i} className={cell(i)}>
-                        {show(r[i], i, look?.fmt)}
+                        {look?.as === "total" && !r[i] && !money.has(i) ? "" : show(r[i], i, look?.fmt)}
                       </td>
                     ))}
                   </tr>
@@ -172,6 +188,37 @@ export default async function ReportPrintPage({ searchParams }: PageProps<"/dash
             </tbody>
           </table>
         )}
+        {report.day && (
+          <section className="mt-6 break-inside-avoid" data-testid="day-stock">
+            <h2 className="mb-1.5 font-bold">{report.day.stock?.title ?? t("mstock.title")}</h2>
+            {report.day.stock ? (
+              <>
+                <table className="w-full text-xs">
+                  <thead>
+                    <tr className="bg-emerald-50 text-emerald-800 [print-color-adjust:exact]">
+                      {report.day.stock.cells.map(([label], i) => (
+                        <th key={label} className={`px-1.5 py-1.5 font-semibold ${i ? "text-right" : "text-left"}`}>{label}</th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr className="border-b border-stone-200 tabular-nums">
+                      {report.day.stock.cells.map(([label, shown], i, all) => (
+                        <td key={label} className={`whitespace-nowrap px-1.5 py-1.5 text-sm ${i ? "text-right" : ""} ${i === all.length - 1 ? "font-bold" : ""}`}>{shown}</td>
+                      ))}
+                    </tr>
+                  </tbody>
+                </table>
+                <p className={`mt-3 flex items-center justify-between gap-3 rounded-lg px-3 py-2.5 [print-color-adjust:exact] ${TONES.green}`} data-testid="day-stock-left">
+                  <span className="font-medium">{report.day.stock.left[0]}</span>
+                  <span className="text-xl font-bold tabular-nums">{report.day.stock.left[1]}</span>
+                </p>
+              </>
+            ) : (
+              <p className="text-sm text-stone-500">{report.day.noStock}</p>
+            )}
+          </section>
+        )}
         {report.footer && (
           <section className="mt-4 break-inside-avoid" data-testid="report-summary">
             <h2 className="mb-1 font-bold text-emerald-700">{report.footer.title}</h2>
@@ -185,6 +232,7 @@ export default async function ReportPrintPage({ searchParams }: PageProps<"/dash
             </dl>
           </section>
         )}
+        {report.note && rows.length > 0 && <p className="mt-3 text-xs text-stone-500" data-testid="report-note">{report.note}</p>}
       </article>
     </>
   );

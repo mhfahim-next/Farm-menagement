@@ -70,6 +70,9 @@ export function dbError(t: I18n["t"], error: { code?: string; message: string })
   // Milk stock: MILK_LEFT (selling or using), MILK_USED (recording less milk), MILK_SHORT (starting).
   const milk = /^MILK_(LEFT|USED|SHORT):([\d.]+)/.exec(error.message);
   if (milk) return t(milk[1] === "LEFT" ? "mstock.errLeft" : milk[1] === "USED" ? "mstock.errUsed" : "mstock.errShort", { n: Number(milk[2]) });
+  // A herd total below what is already written cow by cow for that milking.
+  const herd = /^HERD_LESS:([\d.]+)/.exec(error.message);
+  if (herd) return t("milk.errHerdLess", { n: Number(herd[1]) });
   if (error.code === "23505") return t("common.dbDuplicate");
   if (error.code === "23514") return t("common.dbRange");
   // "numeric field overflow": a number too big for its column.

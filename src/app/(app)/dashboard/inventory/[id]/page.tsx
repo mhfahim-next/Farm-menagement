@@ -7,6 +7,7 @@ import { StockItemFields } from "@/components/stock-item-fields";
 import { Badge, ButtonLink, Card, EmptyState, PageHeader, StatCard, Table, Td } from "@/components/ui";
 import { MANAGERS, requireRole, READERS, STAFF } from "@/lib/auth";
 import { today } from "@/lib/format";
+import { withUsedDays } from "@/lib/stock-use-data";
 import { getI18n } from "@/lib/i18n/server";
 import { receiptUrls } from "@/lib/receipts";
 import { daysLeft, isLow, lotsLeft, priceBySupplier, purchaseOwed, type StockItem, type StockMove } from "@/lib/trade";
@@ -21,7 +22,8 @@ export async function generateMetadata(): Promise<Metadata> {
 export default async function StockItemPage({ params }: PageProps<"/dashboard/inventory/[id]">) {
   const { id } = await params;
   if (!/^[0-9a-f-]{36}$/i.test(id)) notFound();
-  const { supabase, farm, role } = await requireRole(READERS);
+  const ctx = await requireRole(READERS);
+  const { supabase, farm, role } = ctx;
   const i18n = await getI18n();
   const { t, f, o, options } = i18n;
 
@@ -31,7 +33,7 @@ export default async function StockItemPage({ params }: PageProps<"/dashboard/in
     supabase.from("flocks").select("id, name").eq("farm_id", farm.id),
     supabase.from("inventory_moves").select("*").eq("item_id", id).eq("farm_id", farm.id).eq("move_type", "purchase").order("move_date", { ascending: false }).limit(20000),
   ]);
-  const item = itemRow as StockItem | null;
+  const item = itemRow ? (await withUsedDays(ctx, [itemRow as StockItem]))[0] : null;
   if (!item) notFound();
   const moves = (moveRows ?? []) as StockMove[];
   const bought = (buyRows ?? []) as StockMove[];

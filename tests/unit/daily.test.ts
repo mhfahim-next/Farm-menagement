@@ -55,3 +55,7 @@ test("lines of one date go together, a long day in parts", () => {
   assert.deepEqual(sameDate(["a", "a", "b", "a"], (x) => x), [["a", "a"], ["b"], ["a"]]);
   assert.deepEqual(sameDate([1, 1, 1], (x) => x, 2), [[1, 1], [1]]);
 });
+
+test("milk sold by the kilogram counts in litres", () => {
+  assert.equal(salesTotals([sale("2026-12-01", 750, 750), sale("2026-12-01", 750, 0, { unit: "kg", quantity: 10.3 })], []).litres, 20);
+});

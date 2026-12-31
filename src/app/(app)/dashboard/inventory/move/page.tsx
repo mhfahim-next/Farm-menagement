@@ -11,6 +11,9 @@ import { ReturnFields } from "../return-fields";
 import { addMove, addPurchase } from "../actions";
 import { moduleAllowed } from "@/lib/modules";
 import { keepsPoultry } from "@/lib/modules";
+import { FeedDayForm } from "@/components/feed-day-form";
+import { byHabit, feedDays, type UseRow } from "@/lib/feed-day";
+import { loadPrices } from "@/lib/stock-use-data";
 import { DateInput } from "@/components/date-input";
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -38,6 +41,18 @@ export default async function StockMovePage({ searchParams }: PageProps<"/dashbo
   ]);
   const suppliers = ((supplierRows ?? []) as { id: string; name: string; due: number }[]).map((x) => ({ ...x, due: Number(x.due) }));
   const items = (data ?? []) as StockItem[];
+  const feeds = items.filter((i) => i.kind === "feed" || i.kind === "supplement");
+  // All feeds at once, unless one item was picked or somebody wants the one-by-one form (medicine and the rest).
+  const allFeeds = type === "use" && !preset && sp.one !== "1" && feeds.length > 0;
+  const [{ data: used }, { data: auto }, prices] = allFeeds
+    ? await Promise.all([
+        // Written down by hand or by the cattle's feed plan; what flocks and treatments take is kept on their own pages.
+        supabase.from("inventory_moves").select("id, item_id, move_date, quantity").eq("farm_id", farm.id).eq("move_type", "use").is("log_id", null).is("health_id", null).gte("move_date", today(-60)),
+        supabase.from("cattle_feed_stock").select("auto").eq("farm_id", farm.id).maybeSingle(),
+        loadPrices({ supabase, farm }),
+      ])
+    : [{ data: [] }, { data: null }, null];
+  const days = feedDays((used ?? []) as UseRow[]);
   const flocks = (flockRows ?? []) as { id: string; name: string }[];
   const modules = options("txn_module").filter(
     (m) => moduleAllowed(farm, m.value),
@@ -49,8 +64,8 @@ export default async function StockMovePage({ searchParams }: PageProps<"/dashbo
   return (
     <>
       <PageHeader
-        title={t(`stock.moveTitle.${type}`)}
-        description={t(`stock.moveDesc.${type}`)}
+        title={allFeeds ? t("feedDay.title") : t(`stock.moveTitle.${type}`)}
+        description={allFeeds ? t("feedDay.desc") : t(`stock.moveDesc.${type}`)}
         action={<ButtonLink href={back} variant="secondary">{t("common.back")}</ButtonLink>}
       />
       <nav aria-label={t("stock.title")} className="mb-4 inline-flex rounded-lg border border-stone-300 p-0.5 text-sm">
@@ -71,6 +86,16 @@ export default async function StockMovePage({ searchParams }: PageProps<"/dashbo
           <EmptyState title={t("stock.empty")}>
             <ButtonLink href="/dashboard/inventory/new" className="mt-3">{t("stock.newItem")}</ButtonLink>
           </EmptyState>
+        ) : allFeeds ? (
+          <FeedDayForm
+            items={byHabit(feeds, days).map((i) => ({ id: i.id, name: i.name, unit: i.unit, on_hand: Number(i.on_hand), prices: prices?.get(i.id) ?? [] }))}
+            days={days}
+            modules={modules.map(({ value, label }) => ({ value, label }))}
+            currency={farm.currency}
+            today={today()}
+            yesterday={today(-1)}
+            autoOn={auto?.auto === true}
+          />
         ) : type === "purchase" ? (
           <PurchaseForm
             action={addPurchase}
@@ -128,6 +153,13 @@ export default async function StockMovePage({ searchParams }: PageProps<"/dashbo
           </ActionForm>
         )}
       </Card>
+      {type === "use" && !preset && feeds.length > 0 && (
+        <p className="mt-4 text-sm">
+          <Link href={`/dashboard/inventory/move?type=use${allFeeds ? "&one=1" : ""}`} className="font-medium text-emerald-700 hover:underline">
+            {t(allFeeds ? "feedDay.oneByOne" : "feedDay.allAtOnce")}
+          </Link>
+        </p>
+      )}
     </>
   );
 }

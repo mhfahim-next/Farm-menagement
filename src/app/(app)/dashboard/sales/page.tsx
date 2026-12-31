@@ -56,9 +56,9 @@ export default async function SalesPage({ searchParams }: PageProps<"/dashboard/
           description={t("sales.desc")}
           action={
             <span className="flex flex-wrap gap-2">
-              <ButtonLink href="/dashboard/sales/new">+ {t("sales.newSale")}</ButtonLink>
-              <ButtonLink href="/dashboard/sales/payment" variant="secondary">{t("sales.receivePayment")}</ButtonLink>
-              <ButtonLink href="/dashboard/sales/buyers/new" variant="secondary">{t("sales.newBuyer")}</ButtonLink>
+              <ButtonLink href="/dashboard/sales/new"><span aria-hidden>🧾</span>{t("sales.newSale")}</ButtonLink>
+              <ButtonLink href="/dashboard/sales/payment" variant="secondary"><span aria-hidden>💵</span>{t("sales.receivePayment")}</ButtonLink>
+              <ButtonLink href="/dashboard/sales/buyers/new" variant="secondary"><span aria-hidden>👤</span>{t("sales.newBuyer")}</ButtonLink>
             </span>
           }
         />

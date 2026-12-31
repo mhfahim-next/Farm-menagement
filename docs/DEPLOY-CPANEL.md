@@ -121,6 +121,8 @@ STRIPE_SECRET_KEY=...
 STRIPE_WEBHOOK_SECRET=...
 ```
 
+**Super admin-এ Supabase ব্যবহার (না দিলেও চলবে):** `SUPABASE_USAGE_TOKEN`
+
 **Error monitoring (না দিলেও চলবে):** `NEXT_PUBLIC_SENTRY_DSN`
 
 পুরো তালিকা আর প্রতিটার ব্যাখ্যা আছে [`.env.example`](../.env.example)-এ।

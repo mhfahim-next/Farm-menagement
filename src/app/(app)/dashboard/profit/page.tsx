@@ -8,11 +8,12 @@ import { costFrom, daySummary, periodOf } from "@/lib/daily";
 import { today } from "@/lib/format";
 import { getI18n } from "@/lib/i18n/server";
 import { keepsAnimals } from "@/lib/modules";
+import { profitTitleKey } from "@/lib/finance";
 import { monthResults, type MonthSummary, type SectionResult } from "@/lib/profit";
 
 export async function generateMetadata(): Promise<Metadata> {
-  const { t } = await getI18n();
-  return { title: t("profit.title") };
+  const [{ t }, { farm }] = await Promise.all([getI18n(), requireRole(READERS)]);
+  return { title: t(profitTitleKey(farm)) };
 }
 
 export default async function ProfitPage({ searchParams }: PageProps<"/dashboard/profit">) {
@@ -112,7 +113,7 @@ export default async function ProfitPage({ searchParams }: PageProps<"/dashboard
     <>
       <div className="print:hidden">
       <PageHeader
-        title={t("profit.title")}
+        title={t(profitTitleKey(farm))}
         description={t("profit.desc")}
         action={
           keepsAnimals(farm) && farm.show_animal_profit !== false ? (
@@ -123,7 +124,7 @@ export default async function ProfitPage({ searchParams }: PageProps<"/dashboard
         }
       />
       </div>
-      <PeriodBar path="/dashboard/profit" period={period} role={role} farmName={farm.name} title={t("profit.title")} />
+      <PeriodBar path="/dashboard/profit" period={period} role={role} farmName={farm.name} title={t(profitTitleKey(farm))} />
 
       {res && (
         <div className="mb-6 grid gap-4 sm:grid-cols-3 print:grid-cols-3">

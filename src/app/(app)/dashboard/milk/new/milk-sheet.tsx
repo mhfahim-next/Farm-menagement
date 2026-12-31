@@ -20,6 +20,7 @@ export function MilkSheet({
   cows,
   others,
   offSheet,
+  herd,
 }: {
   date: string;
   today: string;
@@ -28,10 +29,13 @@ export function MilkSheet({
   cows: Cow[];
   others: SessionLitres[];
   offSheet: number;
+  /** The whole herd's litres of this milking, when written as one number. */
+  herd: number | null;
 }) {
   const { t, f } = useI18n();
   const [litres, setLitres] = useState<Record<string, string>>(() => Object.fromEntries(cows.map((c) => [c.id, String(c.litres ?? "")])));
-  const total = milkSheetTotal({ typed: cows.map((c) => litres[c.id] ?? ""), session, others, offSheet });
+  const total = milkSheetTotal({ typed: cows.map((c) => litres[c.id] ?? ""), session, others, offSheet, herd });
+  const cowsOnly = milkSheetTotal({ typed: cows.map((c) => litres[c.id] ?? ""), session, others, offSheet }).litres;
 
   const l = (n: number) => t("common.litersShort", { n: f.number(n, 2) });
   const name = (v: string) => sessions.find((s) => s.value === v)?.label ?? v;
@@ -76,6 +80,7 @@ export function MilkSheet({
           <AutoLoad name="session" param="session" defaultValue={session} options={sessions} />
         </Field>
       </div>
+      {herd !== null && <p className="rounded-lg bg-emerald-50 px-3 py-2 text-sm text-emerald-800">{t("milk.herdRestHint", { l: l(herd) })}</p>}
       <Table head={[t("milk.colCow"), t("milk.colLitres"), t("milk.colFat")]}>
         {cows.map((c) => (
           <tr key={c.id}>
@@ -110,6 +115,13 @@ export function MilkSheet({
             </Td>
           </tr>
         ))}
+        {herd !== null && (
+          <tr data-testid="herd-rest">
+            <Td className="text-stone-600">{t("milk.herdRest")}</Td>
+            <Td className="font-semibold tabular-nums">{l(Math.max(0, Math.round((herd - cowsOnly) * 100) / 100))}</Td>
+            <Td>{null}</Td>
+          </tr>
+        )}
       </Table>
     </ActionForm>
   );

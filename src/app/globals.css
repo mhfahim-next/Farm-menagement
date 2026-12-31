@@ -225,7 +225,8 @@ main .flex > * {
 @page { margin: 12mm; }
 @media print {
   .dark {
-    color-scheme: light;
+    /* The theme button sets it on the element itself; without !important the paper's margins stay black. */
+    color-scheme: light !important;
     --app-bg: #ffffff;
     --app-fg: #1c1917;
     --card: #ffffff;
@@ -257,6 +258,14 @@ main .flex > * {
   .dark .text-amber-900 { color: #78350f; }
   .dark .text-sky-800 { color: #075985; }
   html, body { background: #ffffff !important; }
+  /* The pinned first column of a phone's table is an ordinary column on paper. */
+  .rtable td:first-child,
+  .rtable th:first-child,
+  .dark .rtable td:first-child,
+  .dark .rtable th:first-child { position: static; background: transparent; box-shadow: none; }
+  .rtable table { min-width: 0; }
+  [data-testid="overview-board"] .rtable :is(td, th) { padding: 4px 6px; font-size: 11px; white-space: nowrap; }
+  [data-testid="overview-board"] .rtable { margin-inline: 0; }
 }
 
 /*
