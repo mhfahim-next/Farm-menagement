@@ -4,6 +4,7 @@ import { ActionForm } from "@/components/action-form";
 import { DateInput } from "@/components/date-input";
 import { ButtonLink, Card, Field, Input, PageHeader } from "@/components/ui";
 import { requireRole, STAFF } from "@/lib/auth";
+import { EXPENSES, fromExpenses } from "@/lib/finance";
 import { today } from "@/lib/format";
 import { getI18n } from "@/lib/i18n/server";
 import { receiptUrls } from "@/lib/receipts";
@@ -25,7 +26,8 @@ export default async function EditStockMovePage({ params, searchParams }: PagePr
   if (!/^[0-9a-f-]{36}$/i.test(id)) notFound();
   const { supabase, farm } = await requireRole(STAFF);
   const { t } = await getI18n();
-  const { from } = await searchParams;
+  const sp = await searchParams;
+  const { from } = sp;
   const { data } = await supabase.from("inventory_moves").select("*").eq("id", id).eq("farm_id", farm.id).maybeSingle();
   const move = data as StockMove | null;
   if (!move || move.move_type === "adjust" || move.log_id || move.health_id) notFound();
@@ -41,7 +43,7 @@ export default async function EditStockMovePage({ params, searchParams }: PagePr
     .map((s) => ({ id: s.id, name: s.name, due: Number(s.due) }));
   const item = items.find((i) => i.id === move.item_id);
   // Back to where it was opened from: the supplier's account or the item.
-  const back = from === "supplier" && move.supplier_id ? `/dashboard/inventory/suppliers/${move.supplier_id}` : `/dashboard/inventory/${move.item_id}`;
+  const back = fromExpenses(sp) ? EXPENSES : from === "supplier" && move.supplier_id ? `/dashboard/suppliers/${move.supplier_id}` : `/dashboard/inventory/${move.item_id}`;
   const owed = purchaseOwed(move);
   const total = Number(move.total_cost ?? 0);
 

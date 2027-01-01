@@ -21,6 +21,7 @@ export function ConfirmForm({
   label,
   variant = "secondary",
   successHref,
+  icon,
   children,
 }: {
   action: (state: ActionState, formData: FormData) => Promise<ActionState>;
@@ -30,6 +31,8 @@ export function ConfirmForm({
   variant?: ButtonVariant;
   /** Go here after the action succeeds (e.g. away from a page whose record was just deleted). */
   successHref?: string;
+  /** Shown in place of the label, which is then read out and shown on hover. */
+  icon?: ReactNode;
   children?: ReactNode;
 }) {
   const { t } = useI18n();
@@ -66,10 +69,16 @@ export function ConfirmForm({
       ))}
       <span className="inline-flex items-center gap-1.5">
         {children}
-        <Button type="submit" variant={variant} disabled={pending} className="px-2.5 py-1 text-xs">
-          {pending && <Spinner className="mr-1" />}
-          {pending ? t("common.saving") : label}
-        </Button>
+        {icon ? (
+          <Button type="submit" variant={variant} disabled={pending} aria-label={label} title={label} className="size-10 p-0">
+            {pending ? <Spinner /> : icon}
+          </Button>
+        ) : (
+          <Button type="submit" variant={variant} disabled={pending} className="px-2.5 py-1 text-xs">
+            {pending && <Spinner className="mr-1" />}
+            {pending ? t("common.saving") : label}
+          </Button>
+        )}
       </span>
     </form>
   );

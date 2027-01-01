@@ -17,7 +17,7 @@ export const animalprofit = {
   "aprofit.losing": "Animals losing money",
   "aprofit.best": "Best: {animal}",
   "aprofit.noMilkPrice": "Milk is recorded but has no price yet, so it counts as 0. Record a milk sale or set a buyer's milk rate.",
-  "aprofit.noMilkPriceLink": "Sales & dues",
+  "aprofit.noMilkPriceLink": "Sales",
   "aprofit.emptyTitle": "No animals in this period",
   "aprofit.emptyBody": "Add animals and their milk, costs and sales to see the profit of each.",
   "aprofit.colDays": "Days",

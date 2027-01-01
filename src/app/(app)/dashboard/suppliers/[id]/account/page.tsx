@@ -18,7 +18,7 @@ export async function generateMetadata(): Promise<Metadata> {
 type Move = StockMove & { inventory_items: { name: string; unit: ItemUnit } | null };
 
 /** A supplier's account for one month, to print or send: what was owed, each purchase and payment, what is owed. */
-export default async function SupplierAccountPage({ params, searchParams }: PageProps<"/dashboard/inventory/suppliers/[id]/account">) {
+export default async function SupplierAccountPage({ params, searchParams }: PageProps<"/dashboard/suppliers/[id]/account">) {
   const { id } = await params;
   if (!/^[0-9a-f-]{36}$/i.test(id)) notFound();
   const sp = await searchParams;
@@ -48,13 +48,13 @@ export default async function SupplierAccountPage({ params, searchParams }: Page
     `${t("sup.monthPaid")}: ${money(paid)}`,
     `${t("sup.endDue")}: ${due(closing)}`,
   ].join("\n");
-  const nav = (m: string) => `/dashboard/inventory/suppliers/${supplier.id}/account?month=${m}`;
+  const nav = (m: string) => `/dashboard/suppliers/${supplier.id}/account?month=${m}`;
   const navClass = "rounded-lg border border-stone-300 px-3 py-2 text-sm hover:bg-stone-50";
 
   return (
     <>
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3 print:hidden">
-        <Link href={`/dashboard/inventory/suppliers/${supplier.id}`} className="text-sm font-medium text-stone-600 underline">← {supplier.name}</Link>
+        <Link href={`/dashboard/suppliers/${supplier.id}`} className="text-sm font-medium text-stone-600 underline">← {supplier.name}</Link>
         <span className="flex flex-wrap items-center gap-2">
           <Link href={nav(addMonths(month, -1))} className={navClass}>← {t("bill.prev")}</Link>
           <Link href={nav(addMonths(month, 1))} className={navClass}>{t("bill.next")} →</Link>

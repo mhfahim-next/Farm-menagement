@@ -16,7 +16,7 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 /** A buyer's bill for one month: owed at the start, each sale and payment, owed at the end. */
-export default async function BuyerBillPage({ params, searchParams }: PageProps<"/dashboard/sales/buyers/[id]/bill">) {
+export default async function BuyerBillPage({ params, searchParams }: PageProps<"/dashboard/buyers/[id]/bill">) {
   const { id } = await params;
   if (!/^[0-9a-f-]{36}$/i.test(id)) notFound();
   const sp = await searchParams;
@@ -47,12 +47,12 @@ export default async function BuyerBillPage({ params, searchParams }: PageProps<
     `${t("bill.closing")}: ${due(bill.closing)}`,
   ].join("\n");
   const wa = whatsappNumber(buyer.phone);
-  const nav = (m: string) => `/dashboard/sales/buyers/${buyer.id}/bill?month=${m}`;
+  const nav = (m: string) => `/dashboard/buyers/${buyer.id}/bill?month=${m}`;
 
   return (
     <>
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3 print:hidden">
-        <Link href={`/dashboard/sales/buyers/${buyer.id}`} className="text-sm font-medium text-stone-600 underline">
+        <Link href={`/dashboard/buyers/${buyer.id}`} className="text-sm font-medium text-stone-600 underline">
           ← {buyer.name}
         </Link>
         <span className="flex flex-wrap items-center gap-2">

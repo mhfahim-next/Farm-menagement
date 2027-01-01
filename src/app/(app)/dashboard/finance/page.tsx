@@ -85,11 +85,17 @@ export default async function FinancePage({ searchParams }: PageProps<"/dashboar
     ...sections.map((m) => ({ v: m, label: m === "dairy" ? t("finance.viewCow") : m === "layer" ? t("finance.viewLayer") : o("txn_module", m) })),
   ];
 
+  // Expenses, sales and dues are written on their own pages; here only what has no page of its own.
+  const counted = cash.state === "ready" || cash.state === "before";
   const actions: ActionTile[] = [
-    { href: "/dashboard/finance/new", icon: "➖", label: t("money.addExpense"), tone: "red" },
-    { href: "/dashboard/sales/new", icon: "🧾", label: t("money.addSale"), tone: "green" },
-    { href: "/dashboard/sales/payment", icon: "💵", label: t("money.gotDue"), tone: "green" },
-    { href: "/dashboard/finance/other", icon: "⋯", label: t("money.other"), tone: "plain" },
+    { href: "/dashboard/finance/new?type=income", icon: "💰", label: t("money.to.income"), tone: "green" },
+    ...(counted
+      ? ([
+          { href: "/dashboard/finance/cash", icon: "🏠", label: t("money.to.owner"), tone: "plain" },
+          { href: "/dashboard/finance/cash?kind=deposit", icon: "🏦", label: t("money.to.bank"), tone: "plain" },
+          { href: "/dashboard/finance/cash#count", icon: "🧮", label: t("money.to.count"), tone: "plain" },
+        ] as const)
+      : []),
   ];
   const line = "flex justify-between gap-3 py-1.5";
   const profit = income - expense;

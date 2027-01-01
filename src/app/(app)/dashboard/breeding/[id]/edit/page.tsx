@@ -7,6 +7,7 @@ import { Card, PageHeader } from "@/components/ui";
 import { MANAGERS, requireWriter } from "@/lib/auth";
 import { animalLabel } from "@/lib/cattle";
 import { getBreedingRules } from "@/lib/breeding-data";
+import { EXPENSES, fromExpenses } from "@/lib/finance";
 import { today } from "@/lib/format";
 import { getI18n } from "@/lib/i18n/server";
 import type { BreedingEvent } from "@/lib/types";
@@ -17,7 +18,7 @@ export async function generateMetadata(): Promise<Metadata> {
   return { title: t("breeding.editTitle") };
 }
 
-export default async function EditBreedingPage({ params }: PageProps<"/dashboard/breeding/[id]/edit">) {
+export default async function EditBreedingPage({ params, searchParams }: PageProps<"/dashboard/breeding/[id]/edit">) {
   const { id } = await params;
   const { supabase, farm, role } = await requireWriter();
   const { t } = await getI18n();
@@ -28,13 +29,16 @@ export default async function EditBreedingPage({ params }: PageProps<"/dashboard
   const { data: cow } = await supabase.from("cattle").select("id, tag_number, name, species").eq("id", record.cattle_id).eq("farm_id", farm.id).maybeSingle();
   const rules = await getBreedingRules({ supabase }, cow?.species);
 
+  const listed = fromExpenses(await searchParams);
+  const back = listed ? EXPENSES : cow ? `/dashboard/cattle/${cow.id}` : "/dashboard/breeding";
+
   return (
     <>
       <PageHeader
         title={t("breeding.editTitle")}
         description={cow ? animalLabel(cow) : undefined}
         action={
-          <Link href={cow ? `/dashboard/cattle/${cow.id}` : "/dashboard/breeding"} className="text-sm text-stone-500 hover:text-stone-900">
+          <Link href={back} className="text-sm text-stone-500 hover:text-stone-900">
             {t("common.back")}
           </Link>
         }
@@ -48,6 +52,7 @@ export default async function EditBreedingPage({ params }: PageProps<"/dashboard
           checkDays={rules.pregnancyCheckDays}
           gestationDays={rules.gestationDays}
           record={record}
+          successHref={listed ? EXPENSES : undefined}
           species={cow?.species ?? "cattle"}
         />
       </Card>
@@ -59,7 +64,7 @@ export default async function EditBreedingPage({ params }: PageProps<"/dashboard
             label={t("common.delete")}
             confirm={t("breeding.confirmDelete")}
             variant="danger"
-            successHref={cow ? `/dashboard/cattle/${cow.id}` : "/dashboard/breeding"}
+            successHref={back}
           />
         </div>
       )}

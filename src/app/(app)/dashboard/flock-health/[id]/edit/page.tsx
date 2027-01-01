@@ -4,6 +4,7 @@ import { ConfirmForm } from "@/components/confirm-form";
 import { FlockHealthForm } from "@/components/flock-health-form";
 import { ButtonLink, Card, PageHeader } from "@/components/ui";
 import { MANAGERS, requireRole, STAFF } from "@/lib/auth";
+import { EXPENSES, fromExpenses } from "@/lib/finance";
 import { today } from "@/lib/format";
 import { getI18n } from "@/lib/i18n/server";
 import type { FlockHealthRecord } from "@/lib/types";
@@ -14,7 +15,7 @@ export async function generateMetadata(): Promise<Metadata> {
   return { title: t("flockHealth.editTitle") };
 }
 
-export default async function EditFlockHealthPage({ params }: PageProps<"/dashboard/flock-health/[id]/edit">) {
+export default async function EditFlockHealthPage({ params, searchParams }: PageProps<"/dashboard/flock-health/[id]/edit">) {
   const { id } = await params;
   const { supabase, farm, role } = await requireRole(STAFF);
   const { t } = await getI18n();
@@ -23,16 +24,17 @@ export default async function EditFlockHealthPage({ params }: PageProps<"/dashbo
   const record = data as FlockHealthRecord | null;
   if (!record) notFound();
   const { data: flock } = await supabase.from("flocks").select("name").eq("id", record.flock_id).eq("farm_id", farm.id).maybeSingle();
+  const back = fromExpenses(await searchParams) ? EXPENSES : "/dashboard/flock-health";
 
   return (
     <>
       <PageHeader
         title={t("flockHealth.editTitle")}
         description={flock?.name}
-        action={<ButtonLink href="/dashboard/flock-health" variant="secondary">{t("common.back")}</ButtonLink>}
+        action={<ButtonLink href={back} variant="secondary">{t("common.back")}</ButtonLink>}
       />
       <Card className="max-w-2xl">
-        <FlockHealthForm action={updateFlockHealth} today={today()} currency={farm.currency} record={record} successHref="/dashboard/flock-health" />
+        <FlockHealthForm action={updateFlockHealth} today={today()} currency={farm.currency} record={record} successHref={back} />
       </Card>
       {MANAGERS.includes(role) && (
       <div className="mt-4">
@@ -41,7 +43,7 @@ export default async function EditFlockHealthPage({ params }: PageProps<"/dashbo
           fields={{ id: record.id }}
           label={t("common.delete")}
           variant="danger"
-          successHref="/dashboard/flock-health"
+          successHref={back}
           confirm={t("flockHealth.confirmDelete")}
         />
       </div>

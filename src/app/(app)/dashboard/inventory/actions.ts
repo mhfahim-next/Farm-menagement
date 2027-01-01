@@ -5,7 +5,7 @@ import { redirect } from "next/navigation";
 import { MANAGERS, requireRole, STAFF } from "@/lib/auth";
 import { accountOf, dbError, wrongFarm, num, str } from "@/lib/form";
 import { getI18n } from "@/lib/i18n/server";
-import { ITEM_KINDS, ITEM_UNITS, MOVE_TYPES, NEW_SUPPLIER, PAY_METHODS, PAY_MODES, purchasePaid, splitPaid, type ItemKind, type ItemUnit, type MoveType, type PayMode } from "@/lib/trade";
+import { ITEM_KINDS, ITEM_UNITS, MOVE_TYPES, NEW_ITEM, NEW_SUPPLIER, PAY_METHODS, PAY_MODES, purchasePaid, splitPaid, type ItemKind, type ItemUnit, type MoveType, type PayMode } from "@/lib/trade";
 import { isModule } from "@/lib/modules";
 import { dropReceipt, ownReceipt } from "@/lib/receipts";
 import type { ActionState } from "@/lib/types";
@@ -77,11 +77,25 @@ async function findSupplier(supabase: Db, farmId: string, picked: string, newNam
   return ((all ?? []) as { id: string; name: string }[]).find((x) => same(x.name) === same(newName)) ?? null;
 }
 
+type NewItem = { name: string; unit: ItemUnit; kind: ItemKind; module: string };
+
+/** Puts an item bought for the first time in the stock; one of that name is reused when it is counted in the same unit. */
+async function addItem(supabase: Db, farmId: string, item: NewItem): Promise<{ id: string } | { error: string }> {
+  const { t } = await getI18n();
+  const { data, error } = await supabase.from("inventory_items").insert({ farm_id: farmId, ...item }).select("id").single();
+  if (data) return { id: data.id as string };
+  if (error?.code !== "23505") return { error: error ? dbError(t, error) : t("common.errorGeneric") };
+  const { data: all } = await supabase.from("inventory_items").select("id, name, unit, archived").eq("farm_id", farmId);
+  const same = (v: string) => v.trim().toLowerCase();
+  const old = ((all ?? []) as { id: string; name: string; unit: string; archived: boolean }[]).find((x) => same(x.name) === same(item.name));
+  return old && old.unit === item.unit && !old.archived ? { id: old.id } : { error: t("stock.errNameTaken") };
+}
+
 type PurchaseRow = Record<string, string | number | null>;
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 
 /** Reads the purchase form: one row per item, with the money paid shared out over them. */
-async function readPurchase(supabase: Db, farmId: string, formData: FormData): Promise<{ rows: PurchaseRow[] } | { error: string }> {
+async function readPurchase(supabase: Db, farmId: string, formData: FormData, addsItems = false): Promise<{ rows: PurchaseRow[] } | { error: string }> {
   const { t } = await getI18n();
   let raw: unknown;
   try {
@@ -91,17 +105,24 @@ async function readPurchase(supabase: Db, farmId: string, formData: FormData): P
   }
   if (!Array.isArray(raw) || raw.length === 0 || raw.length > 20) return { error: t("common.errorGeneric") };
   const number = (v: unknown) => (v === "" || v === null || v === undefined || !Number.isFinite(Number(v)) ? null : Number(v));
-  const lines: { item: string; qty: number; unit: number | null; total: number | null; expiry: string | null }[] = [];
+  const lines: { item: string; fresh: NewItem | null; qty: number; unit: number | null; total: number | null; expiry: string | null }[] = [];
   for (const l of raw as Record<string, unknown>[]) {
     const item = String(l?.item ?? "");
     const qty = number(l?.qty);
     const unit = number(l?.rate);
-    if (!UUID.test(item)) return { error: t("stock.errPickItem") };
+    let fresh: NewItem | null = null;
+    if (addsItems && item === NEW_ITEM) {
+      const name = String(l?.name ?? "").trim().slice(0, 80);
+      if (!name) return { error: t("stock.errName") };
+      const unit = ITEM_UNITS.find((x) => x === l?.unit) ?? "kg";
+      const section = String(l?.module ?? "");
+      fresh = { name, unit, kind: ITEM_KINDS.find((x) => x === l?.kind) ?? "feed", module: isModule(section) ? section : "general" };
+    } else if (!UUID.test(item)) return { error: t("stock.errPickItem") };
     if (qty === null || qty <= 0) return { error: t("stock.errQty") };
     const total = unit !== null ? Math.round(qty * unit * 100) / 100 : number(l?.amount);
     if ((unit !== null && unit < 0) || (total !== null && total < 0)) return { error: t("finance.amountGreater") };
     const expiry = String(l?.expiry ?? "");
-    lines.push({ item, qty, unit, total, expiry: DAY.test(expiry) ? expiry : null });
+    lines.push({ item, fresh, qty, unit, total, expiry: DAY.test(expiry) ? expiry : null });
   }
 
   const asked = str(formData, "pay_mode");
@@ -117,6 +138,13 @@ async function readPurchase(supabase: Db, farmId: string, formData: FormData): P
   if (picked) {
     supplier = await findSupplier(supabase, farmId, picked, str(formData, "new_supplier"), str(formData, "new_supplier_phone"));
     if (!supplier) return { error: t(picked === NEW_SUPPLIER ? "sup.errName" : "sup.errPick") };
+  }
+  // Last, so that nothing is added when the rest of the form is not right yet.
+  for (const l of lines) {
+    if (!l.fresh) continue;
+    const added = await addItem(supabase, farmId, l.fresh);
+    if ("error" in added) return added;
+    l.item = added.id;
   }
   const due = str(formData, "due_date");
   return {
@@ -141,7 +169,7 @@ async function readPurchase(supabase: Db, farmId: string, formData: FormData): P
 export async function addPurchase(_: ActionState, formData: FormData): Promise<ActionState> {
   const { supabase, farm } = await requireRole(STAFF);
   const { t } = await getI18n();
-  const read = await readPurchase(supabase, farm.id, formData);
+  const read = await readPurchase(supabase, farm.id, formData, true);
   if ("error" in read) return read;
   const receipt = read.rows.length > 1 ? crypto.randomUUID() : null;
   const { error } = await supabase.from("inventory_moves").insert(read.rows.map((row) => ({ ...row, farm_id: farm.id, move_type: "purchase", receipt_id: receipt, ...accountOf(formData) })));
@@ -337,7 +365,7 @@ export async function createSupplier(_: ActionState, formData: FormData): Promis
   const { data, error } = await supabase.from("suppliers").insert({ farm_id: farm.id, ...v }).select("id").single();
   if (error) return { error: error.code === "23505" ? t("sup.errTaken") : dbError(t, error) };
   refresh();
-  redirect(`/dashboard/inventory/suppliers/${data.id}`);
+  redirect(`/dashboard/suppliers/${data.id}`);
 }
 
 export async function updateSupplier(_: ActionState, formData: FormData): Promise<ActionState> {

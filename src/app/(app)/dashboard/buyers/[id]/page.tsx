@@ -3,19 +3,19 @@ import Link from "@/components/local-link";
 import { notFound } from "next/navigation";
 import { ActionForm } from "@/components/action-form";
 import { BuyerFields } from "@/components/buyer-fields";
-import { ConfirmForm } from "@/components/confirm-form";
+import { DeleteIcon, EditIcon } from "@/components/row-icons";
 import { Badge, ButtonLink, Card, EmptyState, PageHeader, StatCard, Table, Td } from "@/components/ui";
-import { MANAGERS, requireRole, READERS } from "@/lib/auth";
+import { MANAGERS, requireRole, READERS, STAFF } from "@/lib/auth";
 import { getI18n } from "@/lib/i18n/server";
 import { statement, whatsappNumber, type Buyer, type Payment, type Sale } from "@/lib/trade";
-import { deletePayment, deleteSale, updateBuyer } from "../../actions";
+import { deletePayment, deleteSale, updateBuyer } from "../../sales/actions";
 
 export async function generateMetadata(): Promise<Metadata> {
   const { t } = await getI18n();
   return { title: t("sales.buyer") };
 }
 
-export default async function BuyerPage({ params }: PageProps<"/dashboard/sales/buyers/[id]">) {
+export default async function BuyerPage({ params }: PageProps<"/dashboard/buyers/[id]">) {
   const { id } = await params;
   if (!/^[0-9a-f-]{36}$/i.test(id)) notFound();
   const { supabase, farm, role } = await requireRole(READERS);
@@ -30,6 +30,7 @@ export default async function BuyerPage({ params }: PageProps<"/dashboard/sales/
   const buyer = buyerRow as Buyer | null;
   if (!buyer) notFound();
   const lines = statement((saleRows ?? []) as Sale[], (payRows ?? []) as Payment[]).reverse();
+  const canWrite = STAFF.includes(role);
   const canDelete = MANAGERS.includes(role);
   const money = (n: number) => f.money(n, farm.currency);
   const due = Number(buyer.due);
@@ -58,13 +59,13 @@ export default async function BuyerPage({ params }: PageProps<"/dashboard/sales/
           <span className="flex flex-wrap gap-2">
             <ButtonLink href={`/dashboard/sales/new?buyer=${buyer.id}`}>+ {t("sales.newSale")}</ButtonLink>
             <ButtonLink href={`/dashboard/sales/payment?buyer=${buyer.id}`} variant="secondary">{t("sales.receivePayment")}</ButtonLink>
-            <ButtonLink href={`/dashboard/sales/buyers/${buyer.id}/bill`} variant="secondary" data-testid="buyer-bill">
+            <ButtonLink href={`/dashboard/buyers/${buyer.id}/bill`} variant="secondary" data-testid="buyer-bill">
               {t("bill.title")}
             </ButtonLink>
             <a href={waHref} target="_blank" rel="noopener noreferrer" className="inline-flex items-center justify-center gap-2 rounded-lg border border-emerald-600 px-4 py-2.5 text-sm font-medium text-emerald-800 hover:bg-emerald-50 sm:py-2">
               {t("sales.sendWhatsapp")}
             </a>
-            <ButtonLink href="/dashboard/sales" variant="secondary">{t("common.back")}</ButtonLink>
+            <ButtonLink href="/dashboard/buyers" variant="secondary">{t("common.back")}</ButtonLink>
           </span>
         }
       />
@@ -119,21 +120,23 @@ export default async function BuyerPage({ params }: PageProps<"/dashboard/sales/
                     {l.kind === "sale" ? money(Number(l.sale.amount)) : `−${money(Number(l.payment.amount))}`}
                   </Td>
                   <Td className={`text-right font-medium tabular-nums ${l.balance > 0 ? "text-amber-800" : "text-stone-700"}`}>{money(l.balance)}</Td>
-                  <Td className="whitespace-nowrap">
+                  <Td>
+                    <span className="flex items-center justify-end gap-2">
                     {l.kind === "sale" && (
                       <Link href={`/dashboard/sales/memo/${l.id}`} className="mr-2 text-sm text-emerald-700 hover:underline" data-testid={`memo-${l.id}`}>
                         {t("bill.memoLink")}
                       </Link>
                     )}
+                    {canWrite && <EditIcon href={l.kind === "sale" ? `/dashboard/sales/${l.id}/edit?from=buyer` : `/dashboard/sales/payment/${l.id}?from=buyer`} label={t("common.edit")} />}
                     {canDelete && (
-                      <ConfirmForm
+                      <DeleteIcon
                         action={l.kind === "sale" ? deleteSale : deletePayment}
-                        fields={{ id: l.id }}
+                        id={l.id}
                         confirm={t(l.kind === "sale" ? "sales.confirmDeleteSale" : "sales.confirmDeletePayment")}
                         label={t("common.delete")}
-                        variant="ghost"
                       />
                     )}
+                    </span>
                   </Td>
                 </tr>
               ))}

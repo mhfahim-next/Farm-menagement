@@ -6,22 +6,22 @@ import { requireRole, STAFF } from "@/lib/auth";
 import { today } from "@/lib/format";
 import { getI18n } from "@/lib/i18n/server";
 import { PAY_METHODS } from "@/lib/trade";
-import { paySupplier } from "../../actions";
+import { paySupplier } from "../../inventory/actions";
 
 export async function generateMetadata(): Promise<Metadata> {
   const { t } = await getI18n();
   return { title: t("sup.pay") };
 }
 
-export default async function PaySupplierPage({ searchParams }: PageProps<"/dashboard/inventory/suppliers/pay">) {
+export default async function PaySupplierPage({ searchParams }: PageProps<"/dashboard/suppliers/pay">) {
   const { supabase, farm } = await requireRole(STAFF);
   const { t, f } = await getI18n();
-  const { supplier } = await searchParams;
+  const { supplier, from } = await searchParams;
   const preset = typeof supplier === "string" ? supplier : "";
   const { data } = await supabase.from("supplier_balances").select("id, name, due, archived").eq("farm_id", farm.id).order("due", { ascending: false });
   const suppliers = ((data ?? []) as { id: string; name: string; due: number; archived: boolean }[]).filter((s) => !s.archived || s.id === preset || Number(s.due) > 0);
   const picked = suppliers.find((s) => s.id === preset);
-  const back = picked ? `/dashboard/inventory/suppliers/${picked.id}` : "/dashboard/inventory";
+  const back = picked && from !== "list" ? `/dashboard/suppliers/${picked.id}` : "/dashboard/suppliers";
 
   return (
     <>

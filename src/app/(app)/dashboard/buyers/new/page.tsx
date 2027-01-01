@@ -4,14 +4,14 @@ import { BuyerFields } from "@/components/buyer-fields";
 import { ButtonLink, Card, PageHeader } from "@/components/ui";
 import { requireRole, STAFF } from "@/lib/auth";
 import { getI18n } from "@/lib/i18n/server";
-import { createBuyer } from "../../actions";
+import { createBuyer } from "../../sales/actions";
 
 export async function generateMetadata(): Promise<Metadata> {
   const { t } = await getI18n();
   return { title: t("sales.newBuyer") };
 }
 
-export default async function NewBuyerPage({ searchParams }: PageProps<"/dashboard/sales/buyers/new">) {
+export default async function NewBuyerPage({ searchParams }: PageProps<"/dashboard/buyers/new">) {
   const { farm } = await requireRole(STAFF);
   const i18n = await getI18n();
   const { t } = i18n;
@@ -21,7 +21,7 @@ export default async function NewBuyerPage({ searchParams }: PageProps<"/dashboa
       <PageHeader
         title={t("sales.newBuyer")}
         description={t("sales.newBuyerDesc")}
-        action={<ButtonLink href={back === "sale" ? "/dashboard/sales/new" : "/dashboard/sales"} variant="secondary">{t("common.back")}</ButtonLink>}
+        action={<ButtonLink href={back === "sale" ? "/dashboard/sales/new" : "/dashboard/buyers"} variant="secondary">{t("common.back")}</ButtonLink>}
       />
       <Card className="max-w-xl">
         <ActionForm action={createBuyer} submitLabel={t("common.save")}>

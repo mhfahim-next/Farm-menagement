@@ -10,7 +10,7 @@ import { today } from "@/lib/format";
 import { getI18n } from "@/lib/i18n/server";
 import { receiptUrls } from "@/lib/receipts";
 import { supplierStatement, unpaidPurchases, type ItemUnit, type StockMove, type Supplier, type SupplierPayment } from "@/lib/trade";
-import { deleteMove, deleteSupplierPayment, updateSupplier } from "../../actions";
+import { deleteMove, deleteSupplierPayment, updateSupplier } from "../../inventory/actions";
 
 export async function generateMetadata(): Promise<Metadata> {
   const { t } = await getI18n();
@@ -19,7 +19,7 @@ export async function generateMetadata(): Promise<Metadata> {
 
 type Purchase = StockMove & { inventory_items: { name: string; unit: ItemUnit } | null };
 
-export default async function SupplierPage({ params }: PageProps<"/dashboard/inventory/suppliers/[id]">) {
+export default async function SupplierPage({ params }: PageProps<"/dashboard/suppliers/[id]">) {
   const { id } = await params;
   if (!/^[0-9a-f-]{36}$/i.test(id)) notFound();
   const { supabase, farm, role } = await requireRole(READERS);
@@ -55,11 +55,11 @@ export default async function SupplierPage({ params }: PageProps<"/dashboard/inv
         description={supplier.phone ?? undefined}
         action={
           <span className="flex flex-wrap gap-2">
-            <ButtonLink href={`/dashboard/inventory/suppliers/pay?supplier=${supplier.id}`}>{t("sup.payShort")}</ButtonLink>
+            <ButtonLink href={`/dashboard/suppliers/pay?supplier=${supplier.id}`}>{t("sup.payShort")}</ButtonLink>
             <ButtonLink href={`/dashboard/inventory/move?type=purchase&supplier=${supplier.id}`} variant="secondary">+ {t("sup.buyMore")}</ButtonLink>
             <ButtonLink href={`/dashboard/inventory/move?type=return&supplier=${supplier.id}`} variant="secondary">{t("stock.moveTab.return")}</ButtonLink>
-            <ButtonLink href={`/dashboard/inventory/suppliers/${supplier.id}/account`} variant="secondary">{t("sup.printShare")}</ButtonLink>
-            <ButtonLink href="/dashboard/inventory" variant="secondary">{t("common.back")}</ButtonLink>
+            <ButtonLink href={`/dashboard/suppliers/${supplier.id}/account`} variant="secondary">{t("sup.printShare")}</ButtonLink>
+            <ButtonLink href="/dashboard/suppliers" variant="secondary">{t("common.back")}</ButtonLink>
           </span>
         }
       />

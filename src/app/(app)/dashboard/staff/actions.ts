@@ -128,29 +128,49 @@ export async function saveAttendance(_: ActionState, formData: FormData): Promis
   return { success: rows.length ? t("staff.absencesSaved", { n: rows.length }) : t("staff.allPresentSaved") };
 }
 
+/** The typed payment, ready to save, or what is wrong with it. */
+function readPayment(formData: FormData, t: Awaited<ReturnType<typeof getI18n>>["t"]) {
+  const month = str(formData, "pay_month"); // YYYY-MM
+  const amount = num(formData, "amount");
+  const payType = str(formData, "pay_type") ?? "salary";
+  if (!month || !/^\d{4}-\d{2}$/.test(month)) return { error: t("staff.chooseMonth") };
+  if (amount == null || amount <= 0) return { error: t("staff.enterAmount") };
+  if (!PAY_TYPES.includes(payType)) return { error: t("staff.choosePayType") };
+  return { payment: { pay_month: `${month}-01`, pay_type: payType, amount, paid_on: str(formData, "paid_on") ?? undefined, note: str(formData, "note") } };
+}
+
 export async function addStaffPayment(_: ActionState, formData: FormData): Promise<ActionState> {
   const { supabase, farm } = await requireRole(MANAGERS);
   const { t } = await getI18n();
   const staffId = str(formData, "staff_id");
-  const month = str(formData, "pay_month"); // YYYY-MM
-  const amount = num(formData, "amount");
-  const payType = str(formData, "pay_type") ?? "salary";
-  if (!staffId || !month || !/^\d{4}-\d{2}$/.test(month)) return { error: t("staff.chooseMonth") };
-  if (amount == null || amount <= 0) return { error: t("staff.enterAmount") };
-  if (!PAY_TYPES.includes(payType)) return { error: t("staff.choosePayType") };
+  if (!staffId) return { error: t("staff.chooseMonth") };
+  const { payment, error: wrong } = readPayment(formData, t);
+  if (!payment) return { error: wrong };
 
-  const { error } = await supabase.from("staff_payments").insert({
-    farm_id: farm.id,
-    staff_id: staffId,
-    pay_month: `${month}-01`,
-    pay_type: payType,
-    amount,
-    paid_on: str(formData, "paid_on") ?? undefined,
-    note: str(formData, "note"),
-    ...accountOf(formData),
-  });
+  const { error } = await supabase.from("staff_payments").insert({ farm_id: farm.id, staff_id: staffId, ...payment, ...accountOf(formData) });
   if (error) return { error: dbError(t, error) };
   refresh(staffId);
+  return { success: t("staff.paymentAdded") };
+}
+
+/** Corrects money already given; it stays with the same worker. */
+export async function updateStaffPayment(_: ActionState, formData: FormData): Promise<ActionState> {
+  const { supabase, farm } = await requireRole(MANAGERS);
+  const { t } = await getI18n();
+  const id = str(formData, "id");
+  if (!id) return { error: t("common.errorGeneric") };
+  const { payment, error: wrong } = readPayment(formData, t);
+  if (!payment) return { error: wrong };
+  const { data, error } = await supabase
+    .from("staff_payments")
+    .update({ ...payment, account: "cash", ...accountOf(formData) })
+    .eq("id", id)
+    .eq("farm_id", farm.id)
+    .select("staff_id")
+    .maybeSingle();
+  if (error) return { error: dbError(t, error) };
+  if (!data) return { error: t("common.errorGeneric") };
+  refresh(data.staff_id);
   return { success: t("staff.paymentAdded") };
 }
 

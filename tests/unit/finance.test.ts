@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { entryChoices, guideHref, ledgerHref, moneyFlow, onCredit, profitTitleKey } from "../../src/lib/finance.ts";
+import { entryChoices, expenseForm, guideHref, ledgerHref, moneyFlow, onCredit, profitTabKey } from "../../src/lib/finance.ts";
 
 const dairy = { has_dairy: true, has_layer: false };
 const layer = { has_dairy: false, has_layer: true };
@@ -28,18 +28,24 @@ const options = [
 const names = (c: ReturnType<typeof entryChoices>) => [c.direct.map((x) => x.value), c.guided.map((x) => x.value)];
 
 test("an expense never offers a sale, and an income never offers a cost", () => {
-  assert.deepEqual(names(entryChoices(options, "expense", dairy, true)), [["Transport", "My own"], ["Feed", "Labour", "Breeding & AI"]]);
-  assert.deepEqual(names(entryChoices(options, "income", dairy, true)), [["Manure sales"], ["Milk sales"]]);
-  assert.deepEqual(names(entryChoices(options, "expense", layer, true)), [["Chicks / pullets", "Transport", "My own"], ["Feed", "Labour"]]);
+  assert.deepEqual(names(entryChoices(options, "expense", dairy)), [["Feed", "Labour", "Breeding & AI", "Transport", "My own"], []]);
+  assert.deepEqual(names(entryChoices(options, "income", dairy)), [["Manure sales"], ["Milk sales"]]);
+  assert.deepEqual(names(entryChoices(options, "expense", layer)), [["Feed", "Labour", "Chicks / pullets", "Transport", "My own"], []]);
 });
 
-test("a worker can't open the staff page, so wages stay in the form; an edited entry keeps its category", () => {
-  assert.deepEqual(names(entryChoices(options, "expense", dairy, false))[0], ["Labour", "Transport", "My own"]);
-  assert.deepEqual(names(entryChoices(options, "expense", layer, true, "Breeding & AI"))[0], ["Breeding & AI", "Chicks / pullets", "Transport", "My own"]);
-  assert.equal(guideHref("Medicine & vet", layer, true), "/dashboard/flock-health/new");
+test("feed, medicine, breeding and wages open their own form; a worker never sees the staff's pay", () => {
+  assert.deepEqual(["Feed", "Medicine & vet", "Breeding & AI", "Labour", "Transport"].map((c) => expenseForm(c, true)), ["feed", "medicine", "breeding", "labour", null]);
+  assert.equal(expenseForm("Labour", false), null);
 });
 
-test("a hand-written entry opens for correcting; the profit page is named after the farm", () => {
+test("an edited entry keeps its category; sales have their own page", () => {
+  assert.ok(names(entryChoices(options, "expense", layer, "Breeding & AI"))[0].includes("Breeding & AI"));
+  assert.ok(!names(entryChoices(options, "expense", layer))[0].includes("Breeding & AI"));
+  assert.equal(guideHref("Milk sales"), "/dashboard/sales/new?product=milk");
+  assert.equal(guideHref("Feed"), null);
+});
+
+test("a hand-written entry opens for correcting; the first profit tab is named after the farm", () => {
   assert.equal(ledgerHref({ source: "manual", source_id: "x", ref_id: null }), "/dashboard/finance/x/edit");
-  assert.deepEqual([dairy, layer, { has_dairy: true, has_layer: true }, { has_dairy: false, has_layer: false }].map(profitTitleKey), ["profit.titleMilk", "profit.titleEggs", "profit.titleBoth", "profit.title"]);
+  assert.deepEqual([dairy, layer, { has_dairy: true, has_layer: true }, { has_dairy: false, has_layer: false }].map(profitTabKey), ["profit.titleMilk", "profit.titleEggs", "profit.titleBoth", "profit.title"]);
 });

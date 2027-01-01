@@ -122,6 +122,7 @@ body {
   --color-red-100: #3a1a1d;
   --color-amber-50: #2b2110;
   --color-amber-100: #3a2c12;
+  --color-sky-50: #0c2231;
   --color-sky-100: #0f2a3d;
 }
 
@@ -129,11 +130,14 @@ body {
 .dark .text-emerald-700 { color: #6ee7b7; }
 .dark .text-emerald-800 { color: #a7f3d0; }
 .dark .text-red-600 { color: #f87171; }
-.dark .text-red-700 { color: #fca5a5; }
+.dark .text-red-700,
+.dark .text-red-800 { color: #fca5a5; }
 .dark .text-amber-700 { color: #fbbf24; }
 .dark .text-amber-800,
 .dark .text-amber-900 { color: #fcd34d; }
+.dark .text-sky-700,
 .dark .text-sky-800 { color: #7dd3fc; }
+.dark .text-sky-900 { color: #bae6fd; }
 
 /* ------------------------------------------------------------------ */
 /* Mobile                                                              */
@@ -246,6 +250,7 @@ main .flex > * {
     --color-red-100: #fee2e2;
     --color-amber-50: #fffbeb;
     --color-amber-100: #fef3c7;
+    --color-sky-50: #f0f9ff;
     --color-sky-100: #e0f2fe;
   }
   .dark .bg-white { background-color: #ffffff; }
@@ -253,10 +258,13 @@ main .flex > * {
   .dark .text-emerald-800 { color: #065f46; }
   .dark .text-red-600 { color: #dc2626; }
   .dark .text-red-700 { color: #b91c1c; }
+  .dark .text-red-800 { color: #991b1b; }
   .dark .text-amber-700 { color: #b45309; }
   .dark .text-amber-800,
   .dark .text-amber-900 { color: #78350f; }
+  .dark .text-sky-700 { color: #0369a1; }
   .dark .text-sky-800 { color: #075985; }
+  .dark .text-sky-900 { color: #0c4a6e; }
   html, body { background: #ffffff !important; }
   /* The pinned first column of a phone's table is an ordinary column on paper. */
   .rtable td:first-child,

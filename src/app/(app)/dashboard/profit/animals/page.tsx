@@ -2,13 +2,13 @@ import type { Metadata } from "next";
 import Link from "@/components/local-link";
 import { notFound } from "next/navigation";
 import { ClickRow } from "@/components/click-row";
-import { Badge, ButtonLink, Card, EmptyState, PageHeader, StatCard, Table, Td } from "@/components/ui";
-import { profitTitleKey } from "@/lib/finance";
+import { Badge, Card, EmptyState, PageHeader, StatCard, Table, Td } from "@/components/ui";
 import { MANAGERS, requireRole, READERS } from "@/lib/auth";
 import { animalLabel } from "@/lib/cattle";
 import { isProfitPeriod, loadAnimalProfits, PROFIT_PERIODS } from "@/lib/animal-profit-data";
 import { getI18n } from "@/lib/i18n/server";
 import { keepsAnimals } from "@/lib/modules";
+import { ProfitTabs } from "../profit-tabs";
 
 export async function generateMetadata(): Promise<Metadata> {
   const { t } = await getI18n();
@@ -48,15 +48,8 @@ export default async function AnimalProfitPage({ searchParams }: PageProps<"/das
 
   return (
     <>
-      <PageHeader
-        title={t("aprofit.title")}
-        description={t("aprofit.desc")}
-        action={
-          <ButtonLink href="/dashboard/profit" variant="secondary">
-            ← {t(profitTitleKey(farm))}
-          </ButtonLink>
-        }
-      />
+      <PageHeader title={t("nav.profit")} description={t("aprofit.desc")} />
+      <ProfitTabs farm={farm} t={t} active="animals" />
 
       <nav className="mb-5 flex flex-wrap gap-2" aria-label={t("aprofit.period")} data-testid="periods">
         {PROFIT_PERIODS.map((p) => (

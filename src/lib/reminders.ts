@@ -192,7 +192,7 @@ export function buildReminders(x: ReminderInput): Reminder[] {
     out.push({
       kind: "supplier_due",
       key: `supplier_due:${s.supplierId}:${s.date}`,
-      href: `/dashboard/inventory/suppliers/${s.supplierId}`,
+      href: `/dashboard/suppliers/${s.supplierId}`,
       days,
       tone: days < 0 ? "red" : "amber",
       params: { supplier: s.supplier, total: s.total, currency: x.currency },

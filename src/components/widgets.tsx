@@ -134,10 +134,10 @@ const DRAW: Record<WidgetId, (tools: Tools) => ReactNode | Promise<ReactNode>> =
       ...(farm.has_dairy ? [{ href: "/dashboard/milk", icon: "🥛", label: t("widget.writeMilk"), tone: blue }] : []),
       ...(farm.has_layer ? [{ href: "/dashboard/flocks", icon: "🥚", label: t("widget.writeEggs"), tone: blue }] : []),
       { href: "/dashboard/sales/new", icon: "🧾", label: t("money.addSale"), tone: green },
-      { href: "/dashboard/finance/new", icon: "➖", label: t("money.addExpense"), tone: "border-red-200 bg-red-50 text-red-700" },
+      { href: "/dashboard/expenses", icon: "➖", label: t("money.addExpense"), tone: "border-red-200 bg-red-50 text-red-700" },
       { href: "/dashboard/sales/payment", icon: "💵", label: t("money.gotDue"), tone: "border-amber-200 bg-amber-50 text-amber-800" },
     ];
-    if (all.length % 2) all.push({ href: "/dashboard/finance/other", icon: "⋯", label: t("money.other"), tone: "border-stone-200 bg-white text-stone-800" });
+    if (all.length % 2) all.push({ href: "/dashboard/finance/new?type=income", icon: "💰", label: t("money.to.income"), tone: "border-stone-200 bg-white text-stone-800" });
     return (
       <nav aria-label={t("widget.name.quick")} className={`grid grid-cols-2 gap-2 sm:gap-3 ${all.length > 4 ? "lg:grid-cols-6" : "lg:grid-cols-4"}`}>
         {all.map((a) => (
@@ -319,11 +319,11 @@ const DRAW: Record<WidgetId, (tools: Tools) => ReactNode | Promise<ReactNode>> =
   },
   owedtome: async ({ i18n: { t, f }, money, staff }) => {
     const rows = await data.owing();
-    return <StatCard href={staff("/dashboard/sales")} label={t("money.owedToMe")} value={money(add(rows.map((b) => Number(b.due))))} tone={rows.length ? "warn" : "default"} hint={rows.length ? t("widget.buyers", { n: f.number(rows.length) }) : undefined} />;
+    return <StatCard href={staff("/dashboard/buyers")} label={t("money.owedToMe")} value={money(add(rows.map((b) => Number(b.due))))} tone={rows.length ? "warn" : "default"} hint={rows.length ? t("widget.buyers", { n: f.number(rows.length) }) : undefined} />;
   },
   iowe: async ({ i18n: { t, f }, money, staff }) => {
     const rows = await data.owed();
-    return <StatCard href={staff("/dashboard/inventory")} label={t("money.iOwe")} value={money(add(rows.map((s) => Number(s.due))))} tone={rows.length ? "bad" : "default"} hint={rows.length ? t("widget.shops", { n: f.number(rows.length) }) : undefined} />;
+    return <StatCard href={staff("/dashboard/suppliers")} label={t("money.iOwe")} value={money(add(rows.map((s) => Number(s.due))))} tone={rows.length ? "bad" : "default"} hint={rows.length ? t("widget.shops", { n: f.number(rows.length) }) : undefined} />;
   },
   soldtoday: async ({ i18n: { t }, money, staff }) => {
     const rows = await data.soldToday();
@@ -349,7 +349,7 @@ const DRAW: Record<WidgetId, (tools: Tools) => ReactNode | Promise<ReactNode>> =
         {rows.length === 0 ? <Calm>{t("widget.noDues")}</Calm> : (
           <>
             <List>
-              {rows.slice(0, 5).map((b) => <Line key={b.id} left={<Name href={`/dashboard/sales/buyers/${b.id}`}>{b.name}</Name>} right={<span className="text-amber-800">{money(Number(b.due))}</span>} />)}
+              {rows.slice(0, 5).map((b) => <Line key={b.id} left={<Name href={`/dashboard/buyers/${b.id}`}>{b.name}</Name>} right={<span className="text-amber-800">{money(Number(b.due))}</span>} />)}
             </List>
             <Total more={rows.length - 5} t={t} amount={money(add(rows.map((b) => Number(b.due))))} />
           </>
@@ -360,10 +360,10 @@ const DRAW: Record<WidgetId, (tools: Tools) => ReactNode | Promise<ReactNode>> =
   owelist: async ({ i18n: { t }, money, staff }) => {
     const [shops, workers] = await Promise.all([data.owed(), data.wagesDue()]);
     const rows = [
-      ...shops.map((s) => ({ key: s.id, href: `/dashboard/inventory/suppliers/${s.id}`, name: s.name, due: Number(s.due), wage: false })),
+      ...shops.map((s) => ({ key: s.id, href: `/dashboard/suppliers/${s.id}`, name: s.name, due: Number(s.due), wage: false })),
       ...workers.map((w) => ({ key: w.id, href: `/dashboard/staff/${w.id}`, name: w.name, due: w.due, wage: true })),
     ].sort((x, y) => y.due - x.due);
-    const href = staff("/dashboard/inventory/suppliers/pay");
+    const href = staff("/dashboard/suppliers/pay");
     return (
       <Card title={t("widget.name.owelist")} action={href && shops.length > 0 && <ButtonLink href={href} variant="secondary" className="print:hidden">{t("widget.payShop")}</ButtonLink>}>
         {rows.length === 0 ? <Calm>{t("widget.oweNobody")}</Calm> : (

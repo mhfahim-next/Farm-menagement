@@ -1,4 +1,3 @@
-import { profitTitleKey } from "@/lib/finance";
 import type { Metadata } from "next";
 import Link from "@/components/local-link";
 import { cookies } from "next/headers";
@@ -126,8 +125,11 @@ export default async function DashboardLayout({ children }: LayoutProps<"/dashbo
           ? [
               { href: "/dashboard/inventory", label: t("nav.inventory"), icon: "inventory" as const },
               { href: "/dashboard/finance", label: t("nav.finance"), icon: "finance" as const },
+              { href: "/dashboard/expenses", label: t("nav.expenses"), icon: "expenses" as const },
+              { href: "/dashboard/suppliers", label: t("nav.suppliers"), icon: "suppliers" as const },
               { href: "/dashboard/sales", label: t("nav.sales"), icon: "sales" as const },
-              { href: "/dashboard/profit", label: t(profitTitleKey(farm)), icon: "profit" as const },
+              { href: "/dashboard/buyers", label: t("nav.buyers"), icon: "users" as const },
+              { href: "/dashboard/profit", label: t("nav.profit"), icon: "profit" as const },
               { href: "/dashboard/reports", label: t("nav.reports"), icon: "reports" as const },
             ].map((i) => ({ ...i, group: t("nav.group.finance") }))
           : []),

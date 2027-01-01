@@ -84,8 +84,8 @@ export async function MoneyNow({ ctx, period, cash }: { ctx: FarmContext; period
         </div>
       </dl>
       <div className="mt-3 grid grid-cols-2 gap-2">
-        {due(t("money.owedToMe"), last.receivable, "/dashboard/sales", "owed-to-me")}
-        {due(t("money.iOwe"), last.payable, "/dashboard/inventory", "i-owe")}
+        {due(t("money.owedToMe"), last.receivable, "/dashboard/buyers", "owed-to-me")}
+        {due(t("money.iOwe"), last.payable, "/dashboard/suppliers", "i-owe")}
       </div>
       {(last.cash_close < 0 || last.bank_close < 0) && <p className="mt-3 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900 print:hidden">{t("cash.negative")}</p>}
     </Card>

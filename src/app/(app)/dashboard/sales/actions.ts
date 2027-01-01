@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { MANAGERS, requireRole, STAFF } from "@/lib/auth";
+import { MANAGERS, requireRole, STAFF, type FarmContext } from "@/lib/auth";
 import { accountOf, dbError, num, str } from "@/lib/form";
 import { getI18n } from "@/lib/i18n/server";
 import { isModule, moduleAllowed, type Module } from "@/lib/modules";
@@ -40,7 +40,7 @@ export async function createBuyer(_: ActionState, formData: FormData): Promise<A
   // Coming from the sale form: go back to it with this buyer chosen.
   const back = str(formData, "back");
   if (back === "sale") redirect(`/dashboard/sales/new?buyer=${data.id}`);
-  redirect(`/dashboard/sales/buyers/${data.id}`);
+  redirect(`/dashboard/buyers/${data.id}`);
 }
 
 export async function updateBuyer(_: ActionState, formData: FormData): Promise<ActionState> {
@@ -63,8 +63,10 @@ export async function updateBuyer(_: ActionState, formData: FormData): Promise<A
 // ---------------------------------------------------------------------
 // Sales
 // ---------------------------------------------------------------------
-export async function addSale(_: ActionState, formData: FormData): Promise<ActionState> {
-  const { supabase, farm } = await requireRole(STAFF);
+type SaleRow = Record<string, string | number | null>;
+
+/** The typed sale, ready to save, or what is wrong with it. */
+async function readSale({ supabase, farm }: Pick<FarmContext, "supabase" | "farm">, formData: FormData): Promise<{ row: SaleRow } | { error: string }> {
   const { t } = await getI18n();
   const product = str(formData, "product") as Product | null;
   if (!product || !(PRODUCTS as readonly string[]).includes(product)) return { error: t("sales.errProduct") };
@@ -106,8 +108,7 @@ export async function addSale(_: ActionState, formData: FormData): Promise<Actio
 
   const session = str(formData, "session");
   if (product === "milk" && !session) return { error: t("sales.errSession") };
-  const { error } = await supabase.from("sales").insert({
-    farm_id: farm.id,
+  return { row: {
     buyer_id: buyerId,
     sale_date: str(formData, "sale_date"),
     product,
@@ -117,7 +118,6 @@ export async function addSale(_: ActionState, formData: FormData): Promise<Actio
     unit_price: unitPrice,
     amount,
     paid_amount: paid,
-    ...accountOf(formData),
     ...(product === "milk" && (session === "morning" || session === "evening") ? { session } : {}),
     fat_percent: product === "milk" ? num(formData, "fat_percent") : null,
     snf_percent: product === "milk" ? num(formData, "snf_percent") : null,
@@ -125,12 +125,42 @@ export async function addSale(_: ActionState, formData: FormData): Promise<Actio
     flock_id: flockId,
     head_count: headCount,
     notes: str(formData, "notes"),
-  });
-  if (error) {
-    const left = /BIRDS_LEFT:(\d+)/.exec(error.message);
-    if (left) return { error: t("broiler.errBirdsLeft", { n: Number(left[1]) }) };
-    return { error: dbError(t, error) };
-  }
+  } };
+}
+
+async function saleError(error: { message: string; code?: string }): Promise<ActionState> {
+  const { t } = await getI18n();
+  const left = /BIRDS_LEFT:(\d+)/.exec(error.message);
+  return { error: left ? t("broiler.errBirdsLeft", { n: Number(left[1]) }) : dbError(t, error) };
+}
+
+export async function addSale(_: ActionState, formData: FormData): Promise<ActionState> {
+  const ctx = await requireRole(STAFF);
+  const { t } = await getI18n();
+  const read = await readSale(ctx, formData);
+  if ("error" in read) return read;
+  const { error } = await ctx.supabase.from("sales").insert({ farm_id: ctx.farm.id, ...read.row, ...accountOf(formData) });
+  if (error) return saleError(error);
+  refresh();
+  return { success: t("sales.saleSaved") };
+}
+
+/** Corrects one sale. An animal no longer in it is back on the farm (the database sees to that). */
+export async function updateSale(_: ActionState, formData: FormData): Promise<ActionState> {
+  const ctx = await requireRole(STAFF);
+  const { t } = await getI18n();
+  const id = uuidOrNull(str(formData, "id"));
+  if (!id) return { error: t("common.errorGeneric") };
+  const read = await readSale(ctx, formData);
+  if ("error" in read) return read;
+  const { data, error } = await ctx.supabase
+    .from("sales")
+    .update({ session: null, ...read.row, ...(formData.has("account") ? { account: "cash", ...accountOf(formData) } : {}) })
+    .eq("id", id)
+    .eq("farm_id", ctx.farm.id)
+    .select("id");
+  if (error) return saleError(error);
+  if (!data?.length) return { error: t("common.errorGeneric") };
   refresh();
   return { success: t("sales.saleSaved") };
 }
@@ -149,23 +179,46 @@ export async function deleteSale(_: ActionState, formData: FormData): Promise<Ac
 // ---------------------------------------------------------------------
 // Payments from buyers
 // ---------------------------------------------------------------------
-export async function addPayment(_: ActionState, formData: FormData): Promise<ActionState> {
-  const { supabase, farm } = await requireRole(STAFF);
+/** The typed payment, ready to save, or what is wrong with it. */
+async function readBuyerPayment(formData: FormData) {
   const { t } = await getI18n();
   const buyerId = uuidOrNull(str(formData, "buyer_id"));
   const amount = num(formData, "amount");
   const method = str(formData, "method");
   if (!buyerId) return { error: t("sales.errBuyer") };
   if (amount === null || amount <= 0) return { error: t("finance.amountGreater") };
-  const { error } = await supabase.from("buyer_payments").insert({
-    farm_id: farm.id,
-    buyer_id: buyerId,
-    pay_date: str(formData, "pay_date"),
-    amount,
-    method: (PAY_METHODS as readonly string[]).includes(method ?? "") ? method : "cash",
-    notes: str(formData, "notes"),
-  });
+  return {
+    row: {
+      buyer_id: buyerId,
+      pay_date: str(formData, "pay_date"),
+      amount,
+      method: (PAY_METHODS as readonly string[]).includes(method ?? "") ? method : "cash",
+      notes: str(formData, "notes"),
+    },
+  };
+}
+
+export async function addPayment(_: ActionState, formData: FormData): Promise<ActionState> {
+  const { supabase, farm } = await requireRole(STAFF);
+  const { t } = await getI18n();
+  const { row, error: wrong } = await readBuyerPayment(formData);
+  if (!row) return { error: wrong };
+  const { error } = await supabase.from("buyer_payments").insert({ farm_id: farm.id, ...row });
   if (error) return { error: dbError(t, error) };
+  refresh();
+  return { success: t("sales.paymentSaved") };
+}
+
+export async function updatePayment(_: ActionState, formData: FormData): Promise<ActionState> {
+  const { supabase, farm } = await requireRole(STAFF);
+  const { t } = await getI18n();
+  const id = uuidOrNull(str(formData, "id"));
+  if (!id) return { error: t("common.errorGeneric") };
+  const { row, error: wrong } = await readBuyerPayment(formData);
+  if (!row) return { error: wrong };
+  const { data, error } = await supabase.from("buyer_payments").update(row).eq("id", id).eq("farm_id", farm.id).select("id");
+  if (error) return { error: dbError(t, error) };
+  if (!data?.length) return { error: t("common.errorGeneric") };
   refresh();
   return { success: t("sales.paymentSaved") };
 }

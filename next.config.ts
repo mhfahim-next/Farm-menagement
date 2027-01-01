@@ -14,6 +14,14 @@ const nextConfig: NextConfig = {
     // One 404 page for addresses that match nothing (there are two root layouts).
     globalNotFound: true,
   },
+  async redirects() {
+    // Pages that moved: suppliers and buyers have their own menus now; reminders already sent and saved links still use the old addresses.
+    return [
+      { source: "/dashboard/inventory/suppliers/:path*", destination: "/dashboard/suppliers/:path*", permanent: false },
+      { source: "/dashboard/sales/buyers/:path*", destination: "/dashboard/buyers/:path*", permanent: false },
+      { source: "/dashboard/finance/other", destination: "/dashboard/finance", permanent: false },
+    ];
+  },
   async headers() {
     return [
       {

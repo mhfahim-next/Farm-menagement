@@ -1,12 +1,8 @@
 import type { Metadata } from "next";
-import { ActionForm } from "@/components/action-form";
-import { ButtonLink, Card, EmptyState, Field, Input, PageHeader, Select } from "@/components/ui";
+import { ButtonLink, Card, EmptyState, PageHeader } from "@/components/ui";
 import { requireRole, STAFF } from "@/lib/auth";
-import { today } from "@/lib/format";
 import { getI18n } from "@/lib/i18n/server";
-import { PAY_METHODS } from "@/lib/trade";
-import { addPayment } from "../actions";
-import { DateInput } from "@/components/date-input";
+import { PaymentForm } from "./payment-form";
 
 export async function generateMetadata(): Promise<Metadata> {
   const { t } = await getI18n();
@@ -15,12 +11,12 @@ export async function generateMetadata(): Promise<Metadata> {
 
 export default async function PaymentPage({ searchParams }: PageProps<"/dashboard/sales/payment">) {
   const { supabase, farm } = await requireRole(STAFF);
-  const { t, f } = await getI18n();
-  const { buyer } = await searchParams;
-  const { data } = await supabase.from("buyer_balances").select("id, name, due").eq("farm_id", farm.id).eq("archived", false).order("due", { ascending: false });
-  const buyers = (data ?? []) as { id: string; name: string; due: number }[];
+  const { t } = await getI18n();
+  const { buyer, from } = await searchParams;
+  const { data } = await supabase.from("buyer_balances").select("id, name, due, archived").eq("farm_id", farm.id).order("due", { ascending: false });
   const preset = typeof buyer === "string" ? buyer : "";
-  const back = preset ? `/dashboard/sales/buyers/${preset}` : "/dashboard/sales";
+  const buyers = ((data ?? []) as { id: string; name: string; due: number; archived: boolean }[]).filter((b) => !b.archived || b.id === preset || Number(b.due) > 0);
+  const back = from === "list" ? "/dashboard/buyers" : preset ? `/dashboard/buyers/${preset}` : "/dashboard/sales";
 
   return (
     <>
@@ -33,36 +29,7 @@ export default async function PaymentPage({ searchParams }: PageProps<"/dashboar
         {buyers.length === 0 ? (
           <EmptyState title={t("sales.noBuyers")} />
         ) : (
-          <ActionForm action={addPayment} submitLabel={t("common.save")} successHref={back}>
-            <Field label={t("sales.buyer")}>
-              <Select
-                name="buyer_id"
-                defaultValue={preset}
-                required
-                options={[
-                  { value: "", label: t("sales.pickBuyer") },
-                  ...buyers.map((b) => ({
-                    value: b.id,
-                    label: Number(b.due) > 0 ? `${b.name} · ${t("sales.owes", { amount: f.money(Number(b.due), farm.currency) })}` : b.name,
-                  })),
-                ]}
-              />
-            </Field>
-            <div className="grid grid-cols-2 gap-3">
-              <Field label={t("finance.amountWith", { cur: farm.currency })}>
-                <Input name="amount" type="number" min="0.01" step="0.01" inputMode="decimal" required />
-              </Field>
-              <Field label={t("common.date")}>
-                <DateInput name="pay_date" defaultValue={today()} max={today()} required />
-              </Field>
-            </div>
-            <Field label={t("sales.method")}>
-              <Select name="method" options={PAY_METHODS.map((m) => ({ value: m, label: t(`sales.methodName.${m}`) }))} />
-            </Field>
-            <Field label={t("common.notes")}>
-              <Input name="notes" maxLength={500} />
-            </Field>
-          </ActionForm>
+          <PaymentForm farm={farm} buyers={buyers} buyer={preset} successHref={back} />
         )}
       </Card>
     </>

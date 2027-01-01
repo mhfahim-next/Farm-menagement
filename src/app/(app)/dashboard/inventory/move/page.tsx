@@ -58,7 +58,7 @@ export default async function StockMovePage({ searchParams }: PageProps<"/dashbo
     (m) => moduleAllowed(farm, m.value),
   );
   const selected = items.find((i) => i.id === preset);
-  const back = presetSupplier ? `/dashboard/inventory/suppliers/${presetSupplier}` : selected ? `/dashboard/inventory/${selected.id}` : "/dashboard/inventory";
+  const back = presetSupplier ? `/dashboard/suppliers/${presetSupplier}` : selected ? `/dashboard/inventory/${selected.id}` : "/dashboard/inventory";
   const unitOf = (i: StockItem) => t(`stock.unit.${i.unit}`);
 
   return (

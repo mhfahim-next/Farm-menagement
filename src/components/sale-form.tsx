@@ -2,8 +2,8 @@
 
 import Link from "@/components/local-link";
 import { useState } from "react";
-import { addSale } from "@/app/(app)/dashboard/sales/actions";
-import { eggCount, PRODUCT_DEFAULTS, PRODUCTS, SALE_UNITS, type Product, type SaleUnit } from "@/lib/trade";
+import { eggCount, PRODUCT_DEFAULTS, PRODUCTS, SALE_UNITS, type Product, type Sale, type SaleUnit } from "@/lib/trade";
+import type { ActionState } from "@/lib/types";
 import { milkLeftOn, milkLitres } from "@/lib/milk-stock";
 import { AccountField } from "./account-field";
 import { ActionForm } from "./action-form";
@@ -13,20 +13,8 @@ import { DateInput } from "@/components/date-input";
 
 type BuyerOpt = { id: string; name: string; milk_rate: number | null; egg_rate: number | null; due: number };
 
-/** Record a sale: product, buyer (or cash), quantity × rate, and how much was paid now. */
-export function SaleForm({
-  buyers,
-  cattle,
-  flocks,
-  currency,
-  today,
-  presetBuyer,
-  products,
-  meatFlocks = [],
-  presetProduct,
-  presetFlock,
-  milk,
-}: {
+export type SaleFormProps = {
+  action: (state: ActionState, formData: FormData) => Promise<ActionState>;
   buyers: BuyerOpt[];
   cattle: { id: string; label: string }[];
   flocks: { id: string; name: string }[];
@@ -40,21 +28,29 @@ export function SaleForm({
   presetFlock?: string;
   /** The milk stock, when the farm keeps one: more than it holds can't be sold. */
   milk?: { start: string; litres: number; days: { day: string; closing: number }[] } | null;
-}) {
+  /** Edit mode: the sale being corrected. */
+  record?: Sale & { account?: string };
+  /** Go here after saving; the day of the sale when left out. */
+  successHref?: string;
+};
+
+/** Record or correct a sale: product, buyer (or cash), quantity × rate, and how much was paid now. */
+export function SaleForm({ action, buyers, cattle, flocks, currency, today, presetBuyer, products, meatFlocks = [], presetProduct, presetFlock, milk, record, successHref }: SaleFormProps) {
   const { t, f, options } = useI18n();
-  const [buyerId, setBuyerId] = useState(presetBuyer ?? "");
+  const [buyerId, setBuyerId] = useState(record?.buyer_id ?? presetBuyer ?? "");
   const buyer = buyers.find((b) => b.id === buyerId);
-  const first = presetProduct && products.includes(presetProduct) ? presetProduct : (products[0] ?? "milk");
+  const first = record?.product ?? (presetProduct && products.includes(presetProduct) ? presetProduct : (products[0] ?? "milk"));
   const [product, setProduct] = useState<Product>(first);
-  const [unit, setUnit] = useState<SaleUnit>(PRODUCT_DEFAULTS[first].unit);
-  const [heads, setHeads] = useState("");
-  const [batchId, setBatchId] = useState(presetFlock && meatFlocks.some((x) => x.id === presetFlock) ? presetFlock : (meatFlocks[0]?.id ?? ""));
+  const [unit, setUnit] = useState<SaleUnit>(record?.unit ?? PRODUCT_DEFAULTS[first].unit);
+  const [heads, setHeads] = useState(record?.head_count ? String(record.head_count) : "");
+  const batchWanted = record?.flock_id ?? presetFlock;
+  const [batchId, setBatchId] = useState(batchWanted && meatFlocks.some((x) => x.id === batchWanted) ? batchWanted : (meatFlocks[0]?.id ?? ""));
   const batch = meatFlocks.find((x) => x.id === batchId);
-  const [qty, setQty] = useState("");
+  const [qty, setQty] = useState(record ? String(Number(record.quantity)) : "");
   const usualRate = (p: Product, b?: BuyerOpt) => (p === "milk" ? b?.milk_rate : p === "eggs" ? b?.egg_rate : null);
-  const [rate, setRate] = useState(String(usualRate(first, buyer) ?? ""));
-  const [paid, setPaid] = useState("");
-  const [day, setDay] = useState(today);
+  const [rate, setRate] = useState(String(record ? Number(record.unit_price ?? Math.round((Number(record.amount) / Number(record.quantity)) * 100) / 100) : (usualRate(first, buyer) ?? "")));
+  const [paid, setPaid] = useState(record?.buyer_id ? String(Number(record.paid_amount)) : "");
+  const [day, setDay] = useState(record?.sale_date ?? today);
 
   const q = Number(qty);
   const r = Number(rate);
@@ -80,7 +76,9 @@ export function SaleForm({
   }
 
   return (
-    <ActionForm action={addSale} submitLabel={t("sales.saveSale")} successHref="/dashboard/sales" successDay="sale_date">
+    <ActionForm action={action} submitLabel={t(record ? "common.save" : "sales.saveSale")} successHref={successHref ?? "/dashboard/sales"} successDay={successHref ? undefined : "sale_date"}>
+      {record && <input type="hidden" name="id" value={record.id} />}
+      {record && product === record.product && <input type="hidden" name="module" value={record.module} />}
       <div className="grid grid-cols-2 gap-3">
         <Field label={t("sales.product")}>
           <Select
@@ -91,7 +89,7 @@ export function SaleForm({
           />
         </Field>
         <Field label={t("common.date")}>
-          <DateInput name="sale_date" defaultValue={today} onChange={setDay} max={today} required />
+          <DateInput name="sale_date" defaultValue={record?.sale_date ?? today} onChange={setDay} max={today} required />
         </Field>
       </div>
 
@@ -103,15 +101,15 @@ export function SaleForm({
             onChange={(e) => pickBuyer(e.target.value)}
             options={[{ value: "", label: t("sales.cashBuyer") }, ...buyers.map((b) => ({ value: b.id, label: b.name }))]}
           />
-          <Link href="/dashboard/sales/buyers/new?back=sale" className="shrink-0 self-center whitespace-nowrap text-sm font-medium text-emerald-700 hover:underline">
+          {!record && <Link href="/dashboard/buyers/new?back=sale" className="shrink-0 self-center whitespace-nowrap text-sm font-medium text-emerald-700 hover:underline">
             + {t("sales.newBuyer")}
-          </Link>
+          </Link>}
         </span>
       </Field>
 
       {product === "animal" && cattle.length > 0 && (
         <Field label={t("sales.whichAnimal")} hint={t("sales.whichAnimalHint")}>
-          <Select name="cattle_id" options={[{ value: "", label: "—" }, ...cattle.map((c) => ({ value: c.id, label: c.label }))]} />
+          <Select name="cattle_id" defaultValue={record?.cattle_id ?? ""} options={[{ value: "", label: "—" }, ...cattle.map((c) => ({ value: c.id, label: c.label }))]} />
         </Field>
       )}
       {product === "birds" && (
@@ -143,7 +141,7 @@ export function SaleForm({
       )}
       {(product === "eggs" || product === "animal") && flocks.length > 0 && (
         <Field label={t("sales.whichFlock")}>
-          <Select name="flock_id" options={[{ value: "", label: "—" }, ...flocks.map((x) => ({ value: x.id, label: x.name }))]} />
+          <Select name="flock_id" defaultValue={record?.flock_id ?? ""} options={[{ value: "", label: "—" }, ...flocks.map((x) => ({ value: x.id, label: x.name }))]} />
         </Field>
       )}
 
@@ -180,7 +178,7 @@ export function SaleForm({
           <Select
             name="session"
             required
-            defaultValue=""
+            defaultValue={record?.product === "milk" ? (record.session ?? "day") : ""}
             options={[
               { value: "", label: t("sales.pickSession") },
               ...options("milk_session").filter((s) => s.value === "morning" || s.value === "evening"),
@@ -192,10 +190,10 @@ export function SaleForm({
       {product === "milk" && (
         <div className="grid grid-cols-2 gap-3">
           <Field label={t("sales.fat")}>
-            <Input name="fat_percent" type="number" min="0" max="15" step="0.01" inputMode="decimal" />
+            <Input name="fat_percent" defaultValue={record?.fat_percent ?? ""} type="number" min="0" max="15" step="0.01" inputMode="decimal" />
           </Field>
           <Field label={t("sales.snf")}>
-            <Input name="snf_percent" type="number" min="0" max="15" step="0.01" inputMode="decimal" />
+            <Input name="snf_percent" defaultValue={record?.snf_percent ?? ""} type="number" min="0" max="15" step="0.01" inputMode="decimal" />
           </Field>
         </div>
       )}
@@ -231,10 +229,10 @@ export function SaleForm({
         )}
       </div>
 
-      {(!buyerId || paidNum > 0) && <AccountField />}
+      {(!buyerId || paidNum > 0) && <AccountField defaultValue={record?.account} />}
 
       <Field label={t("common.notes")}>
-        <Input name="notes" maxLength={500} />
+        <Input name="notes" maxLength={500} defaultValue={record?.notes ?? ""} />
       </Field>
     </ActionForm>
   );

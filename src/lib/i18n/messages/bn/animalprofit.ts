@@ -19,7 +19,7 @@ export const animalprofit: Record<keyof typeof en, string> = {
   "aprofit.losing": "লোকসানে থাকা পশু",
   "aprofit.best": "সেরা: {animal}",
   "aprofit.noMilkPrice": "দুধ লেখা আছে কিন্তু দাম নেই, তাই দুধের আয় ০ ধরা হয়েছে। একটা দুধ বিক্রি লিখুন বা ক্রেতার দুধের রেট দিন।",
-  "aprofit.noMilkPriceLink": "বিক্রি ও বাকি",
+  "aprofit.noMilkPriceLink": "বিক্রি",
   "aprofit.emptyTitle": "এই সময়ে কোনো পশু নেই",
   "aprofit.emptyBody": "পশু আর তাদের দুধ, খরচ ও বিক্রি লিখলে প্রতিটির লাভ দেখা যাবে।",
   "aprofit.colDays": "দিন",

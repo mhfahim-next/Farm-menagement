@@ -21,7 +21,7 @@ export type EntryRecord = {
 };
 
 const chosen = "has-checked:border-emerald-700 has-checked:bg-emerald-50 has-checked:font-semibold has-focus-visible:outline-2 has-focus-visible:outline-emerald-600";
-const tile = `relative cursor-pointer rounded-lg border-2 border-stone-200 text-center text-sm text-stone-800 hover:border-emerald-300 ${chosen}`;
+export const tile = `relative cursor-pointer rounded-lg border-2 border-stone-200 text-center text-sm text-stone-800 hover:border-emerald-300 ${chosen}`;
 
 /**
  * Money spent or earned: pick what it was, type how much, say where it came from.
@@ -34,6 +34,7 @@ export function EntryFields({
   today,
   modules,
   record,
+  category,
 }: {
   type: EntryType;
   choices: Record<EntryType, EntryChoices>;
@@ -41,6 +42,8 @@ export function EntryFields({
   today: string;
   modules: { value: string; label: string }[];
   record?: EntryRecord;
+  /** Already picked outside this form: no choices are shown. */
+  category?: string;
 }) {
   const { t, f } = useI18n();
   const [type, setType] = useState(first);
@@ -79,15 +82,15 @@ export function EntryFields({
         <input type="hidden" name="txn_type" value={type} />
       )}
 
-      <fieldset>
+      {category ? <input type="hidden" name="category" value={category} /> : <fieldset>
         <legend className="mb-1.5 text-sm font-medium text-stone-700">{t(expense ? "money.whatExpense" : "money.whatIncome")}</legend>
         <div className="grid grid-cols-3 gap-2" data-testid="entry-categories">
           {direct.map(pick)}
           {(here || record) && guided.map(pick)}
         </div>
-      </fieldset>
+      </fieldset>}
 
-      {!record && guided.length > 0 && (
+      {!record && !category && guided.length > 0 && (
         <div className="rounded-lg bg-stone-50 px-3 py-2">
           {here ? (
             <p className="text-sm text-amber-800">{t("money.notTwice")}</p>

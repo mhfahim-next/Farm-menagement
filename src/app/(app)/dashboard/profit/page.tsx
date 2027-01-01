@@ -1,19 +1,18 @@
 import type { Metadata } from "next";
 import Link from "@/components/local-link";
-import { ButtonLink, Card, EmptyState, PageHeader, StatCard, Table, Td } from "@/components/ui";
+import { Card, EmptyState, PageHeader, StatCard, Table, Td } from "@/components/ui";
 import { PeriodBar } from "@/components/period-bar";
 import { requireRole, READERS } from "@/lib/auth";
 import { addMonths, monthBounds } from "@/lib/bill";
 import { costFrom, daySummary, periodOf } from "@/lib/daily";
 import { today } from "@/lib/format";
 import { getI18n } from "@/lib/i18n/server";
-import { keepsAnimals } from "@/lib/modules";
-import { profitTitleKey } from "@/lib/finance";
+import { ProfitTabs } from "./profit-tabs";
 import { monthResults, type MonthSummary, type SectionResult } from "@/lib/profit";
 
 export async function generateMetadata(): Promise<Metadata> {
-  const [{ t }, { farm }] = await Promise.all([getI18n(), requireRole(READERS)]);
-  return { title: t(profitTitleKey(farm)) };
+  const { t } = await getI18n();
+  return { title: t("nav.profit") };
 }
 
 export default async function ProfitPage({ searchParams }: PageProps<"/dashboard/profit">) {
@@ -48,6 +47,40 @@ export default async function ProfitPage({ searchParams }: PageProps<"/dashboard
   const money2 = (n: number | null) => (n === null ? "—" : f.moneyExact(n, farm.currency));
   const pct = (n: number | null) => (n === null ? "—" : `${f.number(n * 100, 0)}%`);
 
+  // One product fills the whole width of a laptop; two stand side by side.
+  const alone = !(farm.has_dairy && farm.has_layer);
+
+  /** Feed, the section's other costs and its share of the shared ones, as parts of the cost of one litre or egg. */
+  const split = (r: SectionResult) => {
+    const feed = (r.feedShare ?? 0) * r.cost;
+    const parts = [
+      { key: "feed" as const, amount: feed, color: "bg-emerald-600" },
+      { key: "own" as const, amount: r.cost - feed - r.sharedCost, color: "bg-amber-500" },
+      { key: "shared" as const, amount: r.sharedCost, color: "bg-sky-500" },
+    ].filter((x) => x.amount > 0.005);
+    if (parts.length === 0) return null;
+    return (
+      <div data-testid="cost-split">
+        <p className="text-sm font-medium text-stone-800">{t("profit.split")}</p>
+        <div aria-hidden className="mt-2 flex h-3 gap-0.5 overflow-hidden rounded-full">
+          {parts.map((x) => (
+            <span key={x.key} className={x.color} style={{ flexGrow: x.amount, flexBasis: 0 }} />
+          ))}
+        </div>
+        <ul className="mt-3 grid gap-2 text-sm">
+          {parts.map((x) => (
+            <li key={x.key} className="flex items-baseline gap-2">
+              <span aria-hidden className={`size-2.5 shrink-0 rounded-full ${x.color}`} />
+              <span className="flex-1 text-stone-600">{t(`profit.split.${x.key}`)}</span>
+              <span className="text-stone-500 tabular-nums">{pct(x.amount / r.cost)}</span>
+              <span className="w-24 text-right font-medium text-stone-900 tabular-nums">{money(x.amount)}</span>
+            </li>
+          ))}
+        </ul>
+      </div>
+    );
+  };
+
   const section = (kind: "dairy" | "layer", r: SectionResult) => {
     const unit = kind === "dairy" ? t("profit.perLitre") : t("profit.perEgg");
     const good = r.profitPerUnit !== null && r.profitPerUnit >= 0;
@@ -59,7 +92,8 @@ export default async function ProfitPage({ searchParams }: PageProps<"/dashboard
         {r.produced <= 0 ? (
           <EmptyState title={kind === "dairy" ? t(daily ? "profit.noMilkDay" : "profit.noMilk") : t(daily ? "profit.noEggsDay" : "profit.noEggs")} />
         ) : (
-          <>
+          <div className={alone ? "grid gap-6 lg:grid-cols-2 lg:gap-8" : "grid gap-6"}>
+            <div className="grid content-start gap-5">
             <div className="grid grid-cols-3 gap-2 text-center sm:gap-3">
               <div className="min-w-0 rounded-xl bg-red-50 p-2 sm:p-3">
                 <p className="text-xs font-medium text-red-800">{t("profit.cost")} {unit}</p>
@@ -74,7 +108,10 @@ export default async function ProfitPage({ searchParams }: PageProps<"/dashboard
                 <p className={`mt-1 text-base leading-tight font-bold tabular-nums [overflow-wrap:anywhere] sm:text-2xl ${good ? "text-emerald-700" : "text-amber-700"}`}>{money2(r.profitPerUnit)}</p>
               </div>
             </div>
-            <dl className="mt-4 grid grid-cols-2 gap-x-4 gap-y-2 text-sm">
+            {split(r)}
+            </div>
+            <div>
+            <dl className="grid grid-cols-[1fr_auto] text-sm *:border-b *:border-stone-100 *:py-2.5 [&>:nth-last-child(-n+2)]:border-b-0">
               <dt className="text-stone-500">{t("profit.totalCost")}</dt>
               <dd className="text-right tabular-nums">{money(r.cost)}</dd>
               <dt className="text-stone-500">{t("profit.totalIncome")}</dt>
@@ -83,14 +120,8 @@ export default async function ProfitPage({ searchParams }: PageProps<"/dashboard
               <dd className={`text-right font-semibold tabular-nums ${r.profit >= 0 ? "text-emerald-700" : "text-red-700"}`}>{money(r.profit)}</dd>
               <dt className="text-stone-500">{t("profit.avgPrice")}</dt>
               <dd className="text-right tabular-nums">{r.avgSalePrice === null ? t("profit.noSales") : `${money2(r.avgSalePrice)} ${unit}`}</dd>
-              <dt className="text-stone-500">{t("profit.feedShare")}</dt>
-              <dd className="text-right tabular-nums">{pct(r.feedShare)}</dd>
-              {r.sharedCost > 0 && (
-                <>
-                  <dt className="text-stone-500">{t("profit.sharedIncluded")}</dt>
-                  <dd className="text-right tabular-nums">{money(r.sharedCost)}</dd>
-                </>
-              )}
+              <dt className="text-stone-500">{t(kind === "dairy" ? "profit.madeMilk" : "profit.madeEggs")}</dt>
+              <dd className="text-right tabular-nums">{t(kind === "dairy" ? "profit.litres" : "profit.eggs", { n: f.number(r.produced, 1) })}</dd>
               {kind === "layer" && res?.feedPerEgg != null && (
                 <>
                   <dt className="text-stone-500">{t("profit.feedPerEgg")}</dt>
@@ -103,7 +134,8 @@ export default async function ProfitPage({ searchParams }: PageProps<"/dashboard
                 {t("profit.perHali", { cost: money2(r.costPerUnit * 4), income: money2(r.incomePerUnit === null ? null : r.incomePerUnit * 4) })}
               </p>
             )}
-          </>
+            </div>
+          </div>
         )}
       </Card>
     );
@@ -112,19 +144,10 @@ export default async function ProfitPage({ searchParams }: PageProps<"/dashboard
   return (
     <>
       <div className="print:hidden">
-      <PageHeader
-        title={t(profitTitleKey(farm))}
-        description={t("profit.desc")}
-        action={
-          keepsAnimals(farm) && farm.show_animal_profit !== false ? (
-            <ButtonLink href="/dashboard/profit/animals" variant="secondary" data-testid="animal-profit-link">
-              🐄 {t("aprofit.title")}
-            </ButtonLink>
-          ) : undefined
-        }
-      />
+        <PageHeader title={t("nav.profit")} description={t(farm.has_dairy && farm.has_layer ? "profit.desc" : farm.has_layer ? "profit.descEggs" : farm.has_dairy ? "profit.descMilk" : "profit.trendDesc")} />
+        <ProfitTabs farm={farm} t={t} active="unit" />
       </div>
-      <PeriodBar path="/dashboard/profit" period={period} role={role} farmName={farm.name} title={t(profitTitleKey(farm))} />
+      <PeriodBar path="/dashboard/profit" period={period} role={role} farmName={farm.name} title={t("nav.profit")} />
 
       {res && (
         <div className="mb-6 grid gap-4 sm:grid-cols-3 print:grid-cols-3">
@@ -145,7 +168,7 @@ export default async function ProfitPage({ searchParams }: PageProps<"/dashboard
       )}
 
       {res && (
-        <div className="grid gap-6 lg:grid-cols-2">
+        <div className={alone ? "grid gap-6" : "grid gap-6 lg:grid-cols-2"}>
           {farm.has_dairy && section("dairy", res.dairy)}
           {farm.has_layer && section("layer", res.layer)}
         </div>

@@ -3,6 +3,8 @@
 import type { Module } from "./modules";
 
 export const ITEM_KINDS = ["feed", "medicine", "vaccine", "supplement", "other"] as const;
+/** Picked in place of an item when it is not in the stock yet. */
+export const NEW_ITEM = "new-item";
 export const ITEM_UNITS = ["kg", "bag", "litre", "ml", "dose", "piece", "packet", "bottle"] as const;
 export const MOVE_TYPES = ["purchase", "use", "adjust", "return"] as const;
 export const PRODUCTS = ["milk", "eggs", "animal", "birds", "manure", "other"] as const;

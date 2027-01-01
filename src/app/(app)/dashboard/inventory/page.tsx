@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "@/components/local-link";
 import { ActionTiles } from "@/components/action-tiles";
 import { ClickRow } from "@/components/click-row";
-import { Badge, ButtonLink, Card, EmptyState, PageHeader, StatCard, Table, Td } from "@/components/ui";
+import { Badge, Card, EmptyState, PageHeader, StatCard, Table, Td } from "@/components/ui";
 import { requireRole, READERS, STAFF } from "@/lib/auth";
 import { StockUsed } from "@/components/stock-used";
 import { withUsedDays } from "@/lib/stock-use-data";
@@ -29,12 +29,10 @@ export default async function InventoryPage({ searchParams }: PageProps<"/dashbo
   const money = (n: number) => f.money(n, farm.currency);
   const qty = (n: number, unit: StockItem["unit"]) => `${f.number(Number(n), 2)} ${t(`stock.unit.${unit}`)}`;
   const allSuppliers = (supplierRows ?? []) as Supplier[];
-  // Archived suppliers stay in the totals (the money is still owed) and in the list while something is.
+  // Archived suppliers stay in the totals: the money is still owed.
   const suppliers = allSuppliers.filter((s) => !s.archived || Number(s.due) !== 0);
   const owed = suppliers.reduce((s, x) => s + Math.max(0, Number(x.due)), 0);
   const advance = suppliers.reduce((s, x) => s + Math.max(0, -Number(x.due)), 0);
-  // The archived view lists the archived ones, so one can be opened and brought back.
-  const listed = showArchived ? allSuppliers.filter((s) => s.archived) : suppliers;
   const low = items.filter(isLow);
   const value = items.reduce((s, i) => s + (i.avg_cost ? Math.max(0, Number(i.on_hand)) * Number(i.avg_cost) : 0), 0);
 
@@ -49,9 +47,7 @@ export default async function InventoryPage({ searchParams }: PageProps<"/dashbo
           label={t("stock.title")}
           testId="stock-actions"
           tiles={[
-            { href: "/dashboard/inventory/move?type=purchase", icon: "🛒", label: t("stock.addPurchase"), tone: "green" },
             { href: "/dashboard/inventory/move?type=use", icon: "🌾", label: t("stock.addUse"), tone: "amber" },
-            ...(suppliers.length > 0 ? [{ href: "/dashboard/inventory/suppliers/pay", icon: "💵", label: t("sup.pay"), tone: "red" } as const] : []),
             { href: "/dashboard/inventory/new", icon: "📦", label: t("stock.newItem"), tone: "plain" },
           ]}
         />
@@ -66,6 +62,7 @@ export default async function InventoryPage({ searchParams }: PageProps<"/dashbo
           value={money(owed)}
           hint={advance > 0 ? t("sup.advanceGiven", { amount: money(advance) }) : undefined}
           tone={owed > 0 ? "bad" : "default"}
+          href="/dashboard/suppliers"
         />
       </div>
 
@@ -118,31 +115,6 @@ export default async function InventoryPage({ searchParams }: PageProps<"/dashbo
         </Link>
       </p>
 
-      <Card
-        className="mt-6"
-        title={t(showArchived ? "sup.archivedTitle" : "sup.title")}
-        description={t("sup.desc")}
-        action={<ButtonLink href="/dashboard/inventory/suppliers/new" variant="secondary">+ {t("sup.new")}</ButtonLink>}
-      >
-        {listed.length === 0 ? (
-          <EmptyState title={t(showArchived ? "sup.emptyArchived" : "sup.empty")}>{showArchived ? null : t("sup.emptyBody")}</EmptyState>
-        ) : (
-          <Table head={[t("sup.supplier"), t("sup.lastPurchase"), t("sales.due")]}>
-            {listed.map((s) => (
-              <ClickRow key={s.id} href={`/dashboard/inventory/suppliers/${s.id}`}>
-                <Td>
-                  <Link href={`/dashboard/inventory/suppliers/${s.id}`} className="font-medium text-emerald-700 hover:underline">{s.name}</Link>
-                  {s.phone && <span className="block text-xs text-stone-500">{s.phone}</span>}
-                </Td>
-                <Td>{s.last_purchase ? f.date(s.last_purchase) : "—"}</Td>
-                <Td className={`font-medium tabular-nums ${Number(s.due) > 0 ? "text-red-700" : "text-stone-600"}`}>
-                  {Number(s.due) < 0 ? `${t("sales.advance")} ${money(-Number(s.due))}` : money(Number(s.due))}
-                </Td>
-              </ClickRow>
-            ))}
-          </Table>
-        )}
-      </Card>
       <p className="mt-3 text-xs text-stone-500">{t("stock.financeNote")}</p>
     </>
   );

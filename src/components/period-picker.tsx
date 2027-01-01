@@ -6,12 +6,12 @@ import { Input } from "@/components/ui";
 import { announceNavigation } from "./nav-progress";
 
 /** Pick a day (or month) and the page opens on it, no extra button. `base` ends with "day=" or "month=". */
-export function PeriodPicker({ mode, value, max, base, label }: { mode: "day" | "month"; value: string; max: string; base: string; label: string }) {
+export function PeriodPicker({ mode, value, max, base, label, scroll }: { mode: "day" | "month"; value: string; max: string; base: string; label: string; /** false: the page stays where it is. */ scroll?: boolean }) {
   const router = useRouter();
   const go = (next: string) => {
     if (!next || next === value || next > max) return;
     announceNavigation();
-    router.push(base + next);
+    router.push(base + next, { scroll });
   };
   if (mode === "month")
     return (

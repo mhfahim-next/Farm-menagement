@@ -4,7 +4,7 @@ import { SupplierFields } from "@/components/supplier-fields";
 import { ButtonLink, Card, PageHeader } from "@/components/ui";
 import { requireRole, STAFF } from "@/lib/auth";
 import { getI18n } from "@/lib/i18n/server";
-import { createSupplier } from "../../actions";
+import { createSupplier } from "../../inventory/actions";
 
 export async function generateMetadata(): Promise<Metadata> {
   const { t } = await getI18n();
@@ -20,7 +20,7 @@ export default async function NewSupplierPage() {
       <PageHeader
         title={t("sup.new")}
         description={t("sup.newDesc")}
-        action={<ButtonLink href="/dashboard/inventory" variant="secondary">{t("common.back")}</ButtonLink>}
+        action={<ButtonLink href="/dashboard/suppliers" variant="secondary">{t("common.back")}</ButtonLink>}
       />
       <Card className="max-w-xl">
         <ActionForm action={createSupplier} submitLabel={t("common.save")}>

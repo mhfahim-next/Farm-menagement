@@ -1,9 +1,11 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { Fragment, startTransition, useActionState, type ReactNode } from "react";
+import { Fragment, startTransition, useActionState, useContext, useEffect, useId, useRef, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { addEntry, fieldsOf, isNetworkError, newId, type OutboxKind } from "@/lib/offline/outbox";
 import type { ActionState } from "@/lib/types";
+import { FormSlot } from "./form-slot";
 import { useFarmChanged } from "./farm-tab";
 import { useI18n } from "./i18n-provider";
 import { announceNavigation } from "./nav-progress";
@@ -16,15 +18,18 @@ export function SubmitButton({
   variant,
   className,
   pending,
+  form,
 }: {
   children: ReactNode;
   variant?: ButtonVariant;
   className?: string;
   pending: boolean;
+  /** Id of the form, when the button stands outside it. */
+  form?: string;
 }) {
   const { t } = useI18n();
   return (
-    <Button type="submit" disabled={pending} variant={variant} className={className}>
+    <Button type="submit" form={form} disabled={pending} variant={variant} className={className}>
       {pending && <Spinner className="mr-2" />}
       {pending ? t("common.saving") : children}
     </Button>
@@ -130,18 +135,19 @@ export function ActionForm({
 
   useResultToast(state);
 
+  // After the toast: the page around the form may put a fresh form in its place.
+  const id = useId();
+  const slot = useContext(FormSlot);
+  const saved = useRef(0);
+  useEffect(() => {
+    if (!state || state.saves === saved.current) return;
+    saved.current = state.saves;
+    slot?.onSaved();
+  }, [state, slot]);
+
   if (readOnly) return null;
-  return (
-    <form
-      className={className}
-      onSubmit={(e) => {
-        e.preventDefault();
-        const submitter = (e.nativeEvent as SubmitEvent).submitter;
-        const formData = new FormData(e.currentTarget, submitter instanceof HTMLButtonElement ? submitter : undefined);
-        startTransition(() => dispatch(formData));
-      }}
-    >
-      <Fragment key={state?.saves ?? 0}>{children}</Fragment>
+  const end = (
+    <>
       {!pending && state?.error && (
         <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">
           {state.error}
@@ -151,15 +157,26 @@ export function ActionForm({
         submit(pending)
       ) : (
         <div>
-          <SubmitButton
-            variant={submitVariant}
-            pending={pending}
-            className={fullWidthSubmit ? "w-full" : undefined}
-          >
+          <SubmitButton variant={submitVariant} pending={pending} form={slot ? id : undefined} className={fullWidthSubmit ? "w-full" : undefined}>
             {submitLabel}
           </SubmitButton>
         </div>
       )}
+    </>
+  );
+  return (
+    <form
+      id={slot ? id : undefined}
+      className={className}
+      onSubmit={(e) => {
+        e.preventDefault();
+        const submitter = (e.nativeEvent as SubmitEvent).submitter;
+        const formData = new FormData(e.currentTarget, submitter instanceof HTMLButtonElement ? submitter : undefined);
+        startTransition(() => dispatch(formData));
+      }}
+    >
+      <Fragment key={state?.saves ?? 0}>{children}</Fragment>
+      {slot ? slot.place && createPortal(<div className="grid gap-3">{end}</div>, slot.place) : end}
     </form>
   );
 }

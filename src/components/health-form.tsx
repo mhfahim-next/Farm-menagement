@@ -13,9 +13,13 @@ import { DateInput } from "@/components/date-input";
 export type HealthStockItem = { id: string; name: string; unit: ItemUnit; on_hand: number };
 export type PickerAnimal = { id: string; label: string; milking: boolean };
 
-function AnimalPicker({ animals }: { animals: PickerAnimal[] }) {
+function AnimalPicker({ animals, onCount }: { animals: PickerAnimal[]; onCount: (n: number) => void }) {
   const { t } = useI18n();
-  const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [selected, setChosen] = useState<Set<string>>(new Set());
+  const setSelected = (next: Set<string>) => {
+    setChosen(next);
+    onCount(next.size);
+  };
   const set = (ids: string[]) => setSelected(new Set(ids));
   const chip = "rounded border border-stone-300 px-2 py-1 hover:bg-stone-50";
 
@@ -74,6 +78,7 @@ export function HealthForm({
   successHref,
   defaultType,
   stock,
+  expense = false,
 }: {
   action: (state: ActionState, formData: FormData) => Promise<ActionState>;
   today: string;
@@ -88,9 +93,11 @@ export function HealthForm({
   defaultType?: HealthRecordType;
   /** Stock items to take the medicine from (left out for people without access to the stock). */
   stock?: HealthStockItem[];
+  /** Written as an expense: the cost is a must, and what a cost doesn't need waits under "More". */
+  expense?: boolean;
 }) {
   const { t, f, options } = useI18n();
-  const presets = options("health_preset").filter((p) => !defaultType || !p.meta.record_type || p.meta.record_type === defaultType);
+  const presets = options("health_preset").filter((p) => expense || !defaultType || !p.meta.record_type || p.meta.record_type === defaultType);
   const [type, setType] = useState<HealthRecordType>(record?.record_type ?? defaultType ?? "vaccination");
   const [product, setProduct] = useState(record ? (record.product ?? record.description) : "");
   const [interval, setInterval] = useState(record?.interval_days ? String(record.interval_days) : "");
@@ -98,6 +105,9 @@ export function HealthForm({
 
   const [stockId, setStockId] = useState(record?.stock_item_id ?? "");
   const fromStock = stock?.find((s) => s.id === stockId);
+
+  const [count, setCount] = useState(0);
+  const [cost, setCost] = useState(record?.cost != null ? String(record.cost) : "");
 
   const due = nextDue(date, Number(interval) || null);
 
@@ -109,14 +119,9 @@ export function HealthForm({
     setInterval(p.meta.interval_days && p.meta.interval_days > 0 ? String(p.meta.interval_days) : "");
   }
 
-  return (
-    <ActionForm action={action} submitLabel={record ? t("cattle.saveChanges") : t("health.submit")} className="grid gap-4" successHref={successHref}>
-      {cattleId && <input type="hidden" name="cattle_id" value={cattleId} />}
-      {record && <input type="hidden" name="id" value={record.id} />}
-      {animals && <AnimalPicker animals={animals} />}
-
-      {!record && (
-      <Field label={t("health.quickPick")}>
+  const costNeeded = expense && !fromStock;
+  const quickPick = !record && (
+    <Field label={t("health.quickPick")}>
         <select
           defaultValue=""
           onChange={(ev) => applyPreset(ev.target.value)}
@@ -130,9 +135,56 @@ export function HealthForm({
           ))}
         </select>
       </Field>
-      )}
+  );
+  const costField = (
+    <Field
+      label={t("health.costPerAnimal", { cur: currency })}
+      hint={fromStock ? t("health.stockCostHint") : expense && count > 1 && Number(cost) > 0 ? t("money.forAll", { n: f.number(count), each: f.money(Number(cost), currency), total: f.money(Math.round(count * Number(cost) * 100) / 100, currency) }) : undefined}
+    >
+      <Input name="cost" type="number" min={costNeeded ? "0.01" : "0"} step="0.01" inputMode="decimal" required={costNeeded} value={cost} onChange={(ev) => setCost(ev.target.value)} />
+    </Field>
+  );
+  const repeat = (
+      <Field
+        label={t("health.repeatEvery")}
+        hint={due ? t("health.nextDueOn", { date: f.date(due) }) : t("health.oneTimeHint")}
+      >
+        <Input name="interval_days" type="number" min="1" inputMode="numeric" value={interval} onChange={(ev) => setInterval(ev.target.value)} />
+      </Field>
+  );
+  const details = (
+    <>
+        <Field label={t("health.dose")}>
+          <Input name="dose" defaultValue={record?.dose ?? ""} placeholder={t("health.dosePlaceholder")} />
+        </Field>
+        <Field label={t("health.batch")}>
+          <Input name="batch_number" defaultValue={record?.batch_number ?? ""} />
+        </Field>
+        <Field label={t("health.givenBy")}>
+          <Input name="vet_name" defaultValue={record?.vet_name ?? ""} />
+        </Field>
+    </>
+  );
+  const withdrawal = (type === "treatment" || type === "parasite_control") && (
+    <Field label={t("health.withdrawalUntil")} hint={t("health.withdrawalHint")}>
+      <DateInput name="withdrawal_until" defaultValue={record?.withdrawal_until ?? ""} />
+    </Field>
+  );
+  const note = (
+      <Field label={t("common.notes")}>
+        <Input name="description" defaultValue={record && record.description !== (record.product ?? "") ? record.description : ""} placeholder={t("health.notesPlaceholder")} />
+      </Field>
+  );
 
-      <div className="grid grid-cols-2 gap-3">
+  return (
+    <ActionForm action={action} submitLabel={record ? t("cattle.saveChanges") : t(expense ? "common.save" : "health.submit")} className="grid gap-4" fullWidthSubmit={expense} successHref={successHref}>
+      {cattleId && <input type="hidden" name="cattle_id" value={cattleId} />}
+      {record && <input type="hidden" name="id" value={record.id} />}
+      {animals && <AnimalPicker animals={animals} onCount={setCount} />}
+
+      {quickPick}
+
+      <div className="grid gap-3 sm:grid-cols-2">
         <Field label={t("common.type")}>
           <Select
             name="record_type"
@@ -147,7 +199,7 @@ export function HealthForm({
       </div>
 
       <Field label={t("health.product")}>
-        <Input name="product" value={product} onChange={(ev) => setProduct(ev.target.value)} placeholder={t("health.productPlaceholder")} required />
+        <Input name="product" value={product} onChange={(ev) => setProduct(ev.target.value)} placeholder={t(expense ? "money.treatPlaceholder" : "health.productPlaceholder")} required />
       </Field>
 
       {stock && stock.length > 0 && (
@@ -172,37 +224,31 @@ export function HealthForm({
         </div>
       )}
 
-      <Field
-        label={t("health.repeatEvery")}
-        hint={due ? t("health.nextDueOn", { date: f.date(due) }) : t("health.oneTimeHint")}
-      >
-        <Input name="interval_days" type="number" min="1" inputMode="numeric" value={interval} onChange={(ev) => setInterval(ev.target.value)} />
-      </Field>
-
-      <div className="grid grid-cols-2 gap-3">
-        <Field label={t("health.dose")}>
-          <Input name="dose" defaultValue={record?.dose ?? ""} placeholder={t("health.dosePlaceholder")} />
-        </Field>
-        <Field label={t("health.batch")}>
-          <Input name="batch_number" defaultValue={record?.batch_number ?? ""} />
-        </Field>
-        <Field label={t("health.givenBy")}>
-          <Input name="vet_name" defaultValue={record?.vet_name ?? ""} />
-        </Field>
-        <Field label={t("health.costPerAnimal", { cur: currency })} hint={fromStock ? t("health.stockCostHint") : undefined}>
-          <Input name="cost" type="number" min="0" step="0.01" inputMode="decimal" defaultValue={record?.cost ?? ""} />
-        </Field>
-      </div>
-
-      {(type === "treatment" || type === "parasite_control") && (
-        <Field label={t("health.withdrawalUntil")} hint={t("health.withdrawalHint")}>
-          <DateInput name="withdrawal_until" defaultValue={record?.withdrawal_until ?? ""} />
-        </Field>
+      {expense ? (
+        <>
+          {costField}
+          {/* Stays in sight: milk or meat must not be sold before this day. */}
+          {withdrawal}
+          <details onInvalidCapture={(e) => { e.currentTarget.open = true; }} className="rounded-lg border border-stone-200 px-3">
+            <summary className="cursor-pointer py-3 text-sm font-medium text-emerald-700">{t("money.moreHealth")}</summary>
+            <div className="grid gap-4 pb-4">
+              {repeat}
+              <div className="grid grid-cols-2 gap-3">{details}</div>
+              {note}
+            </div>
+          </details>
+        </>
+      ) : (
+        <>
+          {repeat}
+          <div className="grid grid-cols-2 gap-3">
+            {details}
+            {costField}
+          </div>
+          {withdrawal}
+          {note}
+        </>
       )}
-
-      <Field label={t("common.notes")}>
-        <Input name="description" defaultValue={record && record.description !== (record.product ?? "") ? record.description : ""} placeholder={t("health.notesPlaceholder")} />
-      </Field>
     </ActionForm>
   );
 }

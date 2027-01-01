@@ -2,14 +2,14 @@ import type { Metadata } from "next";
 import Link from "@/components/local-link";
 import { ClickRow } from "@/components/click-row";
 import { PeriodBar } from "@/components/period-bar";
-import { ConfirmForm } from "@/components/confirm-form";
+import { DeleteIcon, EditIcon } from "@/components/row-icons";
 import { ButtonLink, Card, EmptyState, PageHeader, StatCard, Table, Td } from "@/components/ui";
-import { MANAGERS, requireRole, READERS } from "@/lib/auth";
+import { MANAGERS, requireRole, READERS, STAFF } from "@/lib/auth";
 import { periodOf, salesByDay, salesTotals } from "@/lib/daily";
 import { today } from "@/lib/format";
 import { getI18n } from "@/lib/i18n/server";
 import type { Buyer, Payment, Sale } from "@/lib/trade";
-import { deleteSale } from "./actions";
+import { deletePayment, deleteSale } from "./actions";
 
 export async function generateMetadata(): Promise<Metadata> {
   const { t } = await getI18n();
@@ -29,23 +29,23 @@ export default async function SalesPage({ searchParams }: PageProps<"/dashboard/
   ]);
   if (error || payError) throw new Error((error ?? payError)!.message);
   const everyone = (buyerRows ?? []) as Buyer[];
-  const buyers = everyone.filter((b) => !b.archived);
   const sales = (saleRows ?? []) as Sale[];
   const payments = (payRows ?? []) as Payment[];
   const buyerName = new Map(everyone.map((b) => [b.id, b.name]));
+  const canWrite = STAFF.includes(role);
   const canDelete = MANAGERS.includes(role);
   const money = (n: number) => f.money(n, farm.currency);
   const orDash = (n: number) => (n > 0 ? money(n) : "—");
   const litres = (n: number) => t("common.litersShort", { n: f.number(n, 1) });
   const right = (label: string) => <span className="block text-right">{label}</span>;
   const buyerLink = (id: string) => (
-    <Link href={`/dashboard/sales/buyers/${id}`} className="font-medium text-emerald-700 hover:underline">{buyerName.get(id) ?? "—"}</Link>
+    <Link href={`/dashboard/buyers/${id}`} className="font-medium text-emerald-700 hover:underline">{buyerName.get(id) ?? "—"}</Link>
   );
 
   const total = salesTotals(sales, payments);
   const days = period.mode === "month" ? salesByDay(sales, payments) : [];
-  const dues = buyers.reduce((s, b) => s + Math.max(0, Number(b.due)), 0);
-  const owing = buyers.filter((b) => Number(b.due) > 0);
+  const owing = everyone.filter((b) => Number(b.due) > 0);
+  const dues = owing.reduce((s, b) => s + Number(b.due), 0);
   const num = "text-right tabular-nums";
 
   return (
@@ -54,13 +54,7 @@ export default async function SalesPage({ searchParams }: PageProps<"/dashboard/
         <PageHeader
           title={t("sales.title")}
           description={t("sales.desc")}
-          action={
-            <span className="flex flex-wrap gap-2">
-              <ButtonLink href="/dashboard/sales/new"><span aria-hidden>🧾</span>{t("sales.newSale")}</ButtonLink>
-              <ButtonLink href="/dashboard/sales/payment" variant="secondary"><span aria-hidden>💵</span>{t("sales.receivePayment")}</ButtonLink>
-              <ButtonLink href="/dashboard/sales/buyers/new" variant="secondary"><span aria-hidden>👤</span>{t("sales.newBuyer")}</ButtonLink>
-            </span>
-          }
+          action={<ButtonLink href="/dashboard/sales/new"><span aria-hidden>🧾</span>{t("sales.newSale")}</ButtonLink>}
         />
       </div>
 
@@ -93,13 +87,14 @@ export default async function SalesPage({ searchParams }: PageProps<"/dashboard/
                     <Td className={num}>{money(Number(s.amount))}</Td>
                     <Td className={num}>{orDash(Number(s.paid_amount))}</Td>
                     <Td className={`${num} text-amber-800`}>{orDash(Number(s.amount) - Number(s.paid_amount))}</Td>
-                    <Td className="whitespace-nowrap text-right print:hidden">
-                      <Link href={`/dashboard/sales/memo/${s.id}`} className="mr-2 text-sm text-emerald-700 hover:underline">
+                    <Td className="print:hidden">
+                      <span className="flex items-center justify-end gap-2">
+                      <Link href={`/dashboard/sales/memo/${s.id}`} className="mr-1 text-sm text-emerald-700 hover:underline">
                         {t("bill.memoLink")}
                       </Link>
-                      {canDelete && (
-                        <ConfirmForm action={deleteSale} fields={{ id: s.id }} confirm={t("sales.confirmDeleteSale")} label={t("common.delete")} variant="ghost" />
-                      )}
+                      {canWrite && <EditIcon href={`/dashboard/sales/${s.id}/edit`} label={t("common.edit")} />}
+                      {canDelete && <DeleteIcon action={deleteSale} id={s.id} confirm={t("sales.confirmDeleteSale")} label={t("common.delete")} />}
+                      </span>
                     </Td>
                   </tr>
                 ))}
@@ -112,7 +107,12 @@ export default async function SalesPage({ searchParams }: PageProps<"/dashboard/
                     <Td className={num}>—</Td>
                     <Td className={`${num} text-emerald-700`}>{money(Number(p.amount))}</Td>
                     <Td className={num}>—</Td>
-                    <Td className="print:hidden">{null}</Td>
+                    <Td className="print:hidden">
+                      <span className="flex items-center justify-end gap-2">
+                        {canWrite && <EditIcon href={`/dashboard/sales/payment/${p.id}`} label={t("common.edit")} />}
+                        {canDelete && <DeleteIcon action={deletePayment} id={p.id} confirm={t("sales.confirmDeletePayment")} label={t("common.delete")} />}
+                      </span>
+                    </Td>
                   </tr>
                 ))}
                 <tr className="font-semibold" data-testid="sales-total-row">
@@ -157,26 +157,12 @@ export default async function SalesPage({ searchParams }: PageProps<"/dashboard/
           </Card>
         )}
 
-        <Card title={t("sales.buyers")} className="print:hidden" description={owing.length ? `${t("sales.buyersOwe", { n: f.number(owing.length) })} ${t("sales.duesTotal")}: ${money(dues)}` : t("sales.buyersDesc")}>
-          {buyers.length === 0 ? (
-            <EmptyState title={t("sales.noBuyers")}>{t("sales.noBuyersBody")}</EmptyState>
-          ) : (
-            <Table head={[t("sales.buyer"), t("sales.lastSale"), t("sales.due")]}>
-              {buyers.map((b) => (
-                <ClickRow key={b.id} href={`/dashboard/sales/buyers/${b.id}`}>
-                  <Td>
-                    <Link href={`/dashboard/sales/buyers/${b.id}`} className="font-medium text-emerald-700 hover:underline">{b.name}</Link>
-                    {b.phone && <span className="block text-xs text-stone-500">{b.phone}</span>}
-                  </Td>
-                  <Td>{b.last_sale ? f.date(b.last_sale) : "—"}</Td>
-                  <Td className={`text-right font-medium tabular-nums ${Number(b.due) > 0 ? "text-amber-800" : "text-stone-500"}`}>
-                    {Number(b.due) < 0 ? `${t("sales.advance")} ${money(-Number(b.due))}` : money(Number(b.due))}
-                  </Td>
-                </ClickRow>
-              ))}
-            </Table>
-          )}
-        </Card>
+        {owing.length > 0 && (
+          <Link href="/dashboard/buyers?show=due" className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-amber-50 px-4 py-3 text-sm text-amber-900 hover:underline print:hidden" data-testid="buyers-owe">
+            <span>{t("sales.buyersOwe", { n: f.number(owing.length) })}</span>
+            <span className="font-semibold tabular-nums">{t("sales.duesTotal")}: {money(dues)} →</span>
+          </Link>
+        )}
       </div>
       <p className="mt-3 text-xs text-stone-500 print:hidden">{t("sales.financeNote")}</p>
     </>

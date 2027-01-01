@@ -33,12 +33,26 @@ export function ledgerHref(row: Pick<LedgerRow, "source" | "source_id" | "ref_id
     case "inventory":
       return row.ref_id ? `/dashboard/inventory/${row.ref_id}` : null;
     case "sale":
-      return row.ref_id ? `/dashboard/sales/buyers/${row.ref_id}` : "/dashboard/sales";
+      return row.ref_id ? `/dashboard/buyers/${row.ref_id}` : "/dashboard/sales";
     case "manual":
       return `/dashboard/finance/${row.source_id}/edit`;
     default:
       return null;
   }
+}
+
+/** Where every expense is written, and where correcting one from its list comes back to. */
+export const EXPENSES = "/dashboard/expenses";
+export const fromExpenses = (params: { from?: string | string[] }) => params.from === "expenses";
+
+/** The page that corrects exactly this expense. */
+export function expenseEditHref(row: Pick<LedgerRow, "source" | "source_id" | "ref_id">): string | null {
+  const page =
+    row.source === "inventory" ? `/dashboard/inventory/edit/${row.source_id}`
+    : row.source === "salary" ? `/dashboard/staff/payment/${row.source_id}`
+    : row.source === "sale" ? null
+    : ledgerHref(row);
+  return page && `${page}?from=expenses`;
 }
 
 export function ledgerTotals(rows: Pick<LedgerRow, "txn_type" | "category" | "amount">[]) {
@@ -84,6 +98,9 @@ export function moneyFlow(days: FlowDay[], movedBetween: number) {
 export const onCredit = (rows: { total: number | null; paid: number | null }[]) =>
   cents(rows.reduce((s, r) => s + Math.max(0, Number(r.total ?? 0) - Number(r.paid ?? r.total ?? 0)), 0));
 
+/** The picture of a category; a farm's own ones share a note. */
+export const categoryIcon = (category: string) => ICONS[category] ?? "📝";
+
 const ICONS: Record<string, string> = {
   Feed: "🌾",
   "Medicine & vet": "💊",
@@ -107,17 +124,28 @@ export type EntryChoice = { value: string; label: string; icon: string };
 export type EntryGuide = EntryChoice & { href: string };
 export type EntryChoices = { direct: EntryChoice[]; guided: EntryGuide[] };
 
-/** The page a category is better written on, for this farm and role. */
-export function guideHref(category: string, farm: FarmKinds, manager: boolean): string | null {
+/** Costs that are more than an amount: they also go to the stock, an animal's records or a worker's account. */
+export type ExpenseForm = "feed" | "medicine" | "breeding" | "labour";
+
+/** Which form an expense category opens; null = just the amount. Wages are only for managers. */
+export function expenseForm(category: string, manager: boolean): ExpenseForm | null {
   switch (category) {
     case "Feed":
-      return "/dashboard/inventory/move?type=purchase";
-    case "Labour":
-      return manager ? "/dashboard/staff" : null;
+      return "feed";
     case "Medicine & vet":
-      return keepsAnimals(farm) ? "/dashboard/health/new" : keepsPoultry(farm) ? "/dashboard/flock-health/new" : null;
+      return "medicine";
     case "Breeding & AI":
-      return "/dashboard/breeding/new";
+      return "breeding";
+    case "Labour":
+      return manager ? "labour" : null;
+    default:
+      return null;
+  }
+}
+
+/** The page an income category is better written on. */
+export function guideHref(category: string): string | null {
+  switch (category) {
     case "Milk sales":
       return "/dashboard/sales/new?product=milk";
     case "Egg sales":
@@ -142,20 +170,19 @@ export function entryChoices(
   options: { value: string; label: string; meta: { txn_type?: EntryType } }[],
   type: EntryType,
   farm: FarmKinds,
-  manager: boolean,
   keep?: string,
 ): EntryChoices {
   const out: EntryChoices = { direct: [], guided: [] };
   for (const o of options) {
     if ((o.meta.txn_type ?? "expense") !== type || (o.value !== keep && !fitsFarm(o.value, farm))) continue;
-    const choice = { value: o.value, label: o.label, icon: ICONS[o.value] ?? "📝" };
-    const href = guideHref(o.value, farm, manager);
+    const choice = { value: o.value, label: o.label, icon: categoryIcon(o.value) };
+    const href = guideHref(o.value);
     if (href && o.value !== keep) out.guided.push({ ...choice, href });
     else out.direct.push(choice);
   }
   return out;
 }
 
-/** The profit-per-litre page, named after what this farm produces. */
-export const profitTitleKey = (farm: FarmKinds) =>
+/** The first tab of the profit page, named after what this farm produces. */
+export const profitTabKey = (farm: FarmKinds) =>
   farm.has_dairy && farm.has_layer ? "profit.titleBoth" as const : farm.has_dairy ? "profit.titleMilk" as const : farm.has_layer ? "profit.titleEggs" as const : "profit.title" as const;

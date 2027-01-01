@@ -20,6 +20,7 @@ export function BreedingForm({
   record,
   successHref,
   species,
+  expense = false,
 }: {
   action: (state: ActionState, formData: FormData) => Promise<ActionState>;
   today: string;
@@ -35,6 +36,8 @@ export function BreedingForm({
   successHref?: string;
   /** Species of the animal (with cattleId); with a picker it follows the chosen animal. */
   species?: string;
+  /** Written as an expense: only insemination has a cost, so the kind is not asked and the cost is a must. */
+  expense?: boolean;
 }) {
   const { t, options } = useI18n();
   const [type, setType] = useState(record?.event_type ?? defaultType);
@@ -50,7 +53,7 @@ export function BreedingForm({
   const eventTypes = options("breeding_event").filter((o) => !small || o.value !== "dry_off" || o.value === record?.event_type);
 
   return (
-    <ActionForm action={action} submitLabel={record ? t("cattle.saveChanges") : t("breeding.submit")} className="grid gap-4" successHref={successHref}>
+    <ActionForm action={action} submitLabel={record ? t("cattle.saveChanges") : t(expense ? "common.save" : "breeding.submit")} className="grid gap-4" fullWidthSubmit={expense} successHref={successHref}>
       {record && <input type="hidden" name="id" value={record.id} />}
       {cattleId ? (
         <input type="hidden" name="cattle_id" value={cattleId} />
@@ -69,8 +72,11 @@ export function BreedingForm({
         </Field>
       )}
 
-      <div className="grid grid-cols-2 gap-3">
-        <Field label={t("breeding.whatHappened")} className="col-span-2">
+      <div className="grid gap-3 sm:grid-cols-2">
+        {expense ? (
+          <input type="hidden" name="event_type" value={type} />
+        ) : (
+        <Field label={t("breeding.whatHappened")} className="sm:col-span-2">
           <Select
             name="event_type"
             value={type}
@@ -80,6 +86,7 @@ export function BreedingForm({
           />
           {record && <input type="hidden" name="event_type" value={record.event_type} />}
         </Field>
+        )}
         <Field label={t("common.date")}>
           <DateInput name="event_date" defaultValue={record?.event_date ?? today} max={today} required />
         </Field>
@@ -128,7 +135,7 @@ export function BreedingForm({
               <Input name="technician" defaultValue={record?.technician ?? ""} />
             </Field>
             <Field label={t("breeding.cost", { cur: currency })}>
-              <Input name="cost" type="number" min="0" step="0.01" inputMode="decimal" defaultValue={record?.cost ?? ""} />
+              <Input name="cost" type="number" min={expense ? "0.01" : "0"} required={expense} step="0.01" inputMode="decimal" defaultValue={record?.cost ?? ""} />
             </Field>
           </div>
           {record ? (

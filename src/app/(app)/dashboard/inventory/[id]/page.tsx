@@ -103,7 +103,7 @@ export default async function StockItemPage({ params }: PageProps<"/dashboard/in
                 <tr key={p.key}>
                   <Td>
                     {p.supplierId ? (
-                      <Link href={`/dashboard/inventory/suppliers/${p.supplierId}`} className="font-medium text-emerald-700 hover:underline">{p.supplier}</Link>
+                      <Link href={`/dashboard/suppliers/${p.supplierId}`} className="font-medium text-emerald-700 hover:underline">{p.supplier}</Link>
                     ) : (
                       (p.supplier ?? t("sup.none"))
                     )}
@@ -142,7 +142,7 @@ export default async function StockItemPage({ params }: PageProps<"/dashboard/in
                   </Td>
                   <Td>
                     {m.supplier_id ? (
-                      <Link href={`/dashboard/inventory/suppliers/${m.supplier_id}`} className="block text-emerald-700 hover:underline">{m.supplier}</Link>
+                      <Link href={`/dashboard/suppliers/${m.supplier_id}`} className="block text-emerald-700 hover:underline">{m.supplier}</Link>
                     ) : (
                       m.supplier && <span className="block">{m.supplier}</span>
                     )}

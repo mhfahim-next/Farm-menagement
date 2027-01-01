@@ -7,6 +7,7 @@ import { Card, PageHeader } from "@/components/ui";
 import { MANAGERS, requireWriter } from "@/lib/auth";
 import { healthStock } from "@/lib/health-stock";
 import { animalLabel } from "@/lib/cattle";
+import { EXPENSES, fromExpenses } from "@/lib/finance";
 import { today } from "@/lib/format";
 import { getI18n } from "@/lib/i18n/server";
 import type { HealthRecord } from "@/lib/types";
@@ -17,7 +18,7 @@ export async function generateMetadata(): Promise<Metadata> {
   return { title: t("health.editTitle") };
 }
 
-export default async function EditHealthPage({ params }: PageProps<"/dashboard/health/[id]/edit">) {
+export default async function EditHealthPage({ params, searchParams }: PageProps<"/dashboard/health/[id]/edit">) {
   const { id } = await params;
   const { supabase, farm, role } = await requireWriter();
   const { t } = await getI18n();
@@ -32,19 +33,22 @@ export default async function EditHealthPage({ params }: PageProps<"/dashboard/h
     .eq("farm_id", farm.id)
     .maybeSingle();
 
+  const listed = fromExpenses(await searchParams);
+  const back = listed ? EXPENSES : cow ? `/dashboard/cattle/${cow.id}` : "/dashboard/health";
+
   return (
     <>
       <PageHeader
         title={t("health.editTitle")}
         description={cow ? animalLabel(cow) : undefined}
         action={
-          <Link href={cow ? `/dashboard/cattle/${cow.id}` : "/dashboard/health"} className="text-sm text-stone-500 hover:text-stone-900">
+          <Link href={back} className="text-sm text-stone-500 hover:text-stone-900">
             {t("common.back")}
           </Link>
         }
       />
       <Card className="max-w-xl">
-        <HealthForm action={updateHealth} today={today()} currency={farm.currency} record={record} stock={await healthStock(supabase, farm.id, role, record.stock_item_id)} />
+        <HealthForm action={updateHealth} today={today()} currency={farm.currency} record={record} successHref={listed ? EXPENSES : undefined} stock={await healthStock(supabase, farm.id, role, record.stock_item_id)} />
       </Card>
       {MANAGERS.includes(role) && (
         <div className="mt-4 max-w-xl">
@@ -54,7 +58,7 @@ export default async function EditHealthPage({ params }: PageProps<"/dashboard/h
             label={t("common.delete")}
             confirm={t("health.confirmDelete")}
             variant="danger"
-            successHref={cow ? `/dashboard/cattle/${cow.id}` : "/dashboard/health"}
+            successHref={back}
           />
         </div>
       )}

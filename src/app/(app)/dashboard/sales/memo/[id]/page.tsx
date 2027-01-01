@@ -45,7 +45,7 @@ export default async function SaleMemoPage({ params }: PageProps<"/dashboard/sal
   return (
     <>
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3 print:hidden">
-        <Link href={buyer ? `/dashboard/sales/buyers/${buyer.id}` : "/dashboard/sales"} className="text-sm font-medium text-stone-600 underline">
+        <Link href={buyer ? `/dashboard/buyers/${buyer.id}` : "/dashboard/sales"} className="text-sm font-medium text-stone-600 underline">
           ← {t("common.back")}
         </Link>
         <span className="flex flex-wrap gap-2">
